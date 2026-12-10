@@ -54,6 +54,7 @@ function loadShelfRows() {
 let records = loadRecords();
 let savedArtists = loadSavedArtists();
 let activePage = 'shelf';
+let statsSelection = '';
 let activeFilter = 'all';
 let shelfRows = loadShelfRows();
 let activeShelfFilterRowId = null;
@@ -675,6 +676,113 @@ function artistScoreInfo(artist) {
   };
 }
 
+function medianScore(scores) {
+  if (!scores.length) return null;
+  const sorted = [...scores].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function statsArtists() {
+  const artists = new Map();
+  const addArtist = (artistId, artistName, genre = '') => {
+    if (!artistName) return;
+    const sameName = item => normalizeArtistName(item.artistName) === normalizeArtistName(artistName);
+    const existing = [...artists.values()].find(item => sameName(item) && (item.artistId == null || artistId == null || String(item.artistId) === String(artistId)));
+    if (existing) {
+      if (existing.artistId == null && artistId != null) {
+        artists.delete(existing.key);
+        existing.artistId = artistId;
+        existing.key = `id:${artistId}`;
+        artists.set(existing.key, existing);
+      }
+      if (!existing.primaryGenreName && genre) existing.primaryGenreName = genre;
+      return;
+    }
+    const key = artistId != null ? `id:${artistId}` : `name:${normalizeArtistName(artistName)}`;
+    artists.set(key, {key, artistId, artistName, primaryGenreName: genre});
+  };
+  records.forEach(record => addArtist(record.artistId, record.artist));
+  savedArtists.forEach(artist => addArtist(artist.artistId, artist.artistName, artist.primaryGenreName));
+  return [...artists.values()].sort((a, b) => a.artistName.localeCompare(b.artistName));
+}
+
+function statsOptionsMarkup() {
+  const artists = statsArtists();
+  const releases = [...records].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  const artistOptions = artists.map(artist => `<option value="artist:${escapeAttr(artist.key)}">${escapeHTML(artist.artistName)}</option>`).join('');
+  const releaseOptions = releases.map(record => `<option value="release:${escapeAttr(record.id)}">${escapeHTML(record.title)} — ${escapeHTML(record.artist)} (${escapeHTML(record.type || 'ALBUM')})</option>`).join('');
+  return {artists, releases, markup: `${artistOptions ? `<optgroup label="Artists">${artistOptions}</optgroup>` : ''}${releaseOptions ? `<optgroup label="Releases">${releaseOptions}</optgroup>` : ''}`};
+}
+
+function statsMetric(label, value, note = '') {
+  return `<article class="stats-metric"><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong>${note ? `<small>${escapeHTML(note)}</small>` : ''}</article>`;
+}
+
+function ratingDistributionMarkup(scores) {
+  const counts = Array.from({length: 10}, (_, index) => scores.filter(score => Math.round(score) === index + 1).length);
+  const peak = Math.max(1, ...counts);
+  return `<div class="stats-chart" role="img" aria-label="Distribution of ${scores.length} track ratings from 1 to 10">${counts.map((count, index) => `<div class="stats-chart-column"><div class="stats-chart-bar-wrap"><span class="stats-chart-bar" style="height:${count ? Math.max(4, count / peak * 100) : 0}%"></span></div><span class="stats-chart-score">${index + 1}</span><small>${count}</small></div>`).join('')}</div>`;
+}
+
+function renderStats() {
+  const select = $('#stats-entity-select');
+  if (!select) return;
+  const {artists, releases, markup} = statsOptionsMarkup();
+  const current = statsSelection || select.value;
+  select.innerHTML = markup || '';
+  select.disabled = !markup;
+  const valid = [...select.options].some(option => option.value === current);
+  statsSelection = valid ? current : select.options[0]?.value || '';
+  if (statsSelection) select.value = statsSelection;
+  const content = $('#stats-content');
+  if (!statsSelection) {
+    content.innerHTML = '<div class="stats-empty">Add a release or save an artist to start exploring your rating stats.</div>';
+    return;
+  }
+  let title = '';
+  let subtitle = '';
+  let scores = [];
+  let releaseList = [];
+  let artistScore = null;
+  if (statsSelection.startsWith('artist:')) {
+    const key = statsSelection.slice('artist:'.length);
+    const artist = artists.find(item => item.key === key);
+    if (!artist) return;
+    title = artist.artistName;
+    releaseList = records.filter(record => artist.artistId != null && record.artistId != null
+      ? String(record.artistId) === String(artist.artistId)
+      : normalizeArtistName(record.artist) === normalizeArtistName(artist.artistName));
+    scores = releaseList.flatMap(record => (record.tracks || []).map(track => Number(track.rating)))
+      .filter(score => Number.isFinite(score) && score >= 1 && score <= 10);
+    artistScore = artistScoreInfo(artist).average;
+    subtitle = `${releaseList.length} release${releaseList.length === 1 ? '' : 's'} · ${scores.length} rated tracks`;
+  } else {
+    const id = statsSelection.slice('release:'.length);
+    const record = releases.find(item => String(item.id) === id);
+    if (!record) return;
+    title = record.title;
+    subtitle = `${record.artist} · ${record.type || 'Album'}`;
+    scores = (record.tracks || []).map(track => Number(track.rating)).filter(score => Number.isFinite(score) && score >= 1 && score <= 10);
+  }
+  const mean = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null;
+  const median = medianScore(scores);
+  const highest = scores.length ? Math.max(...scores) : null;
+  const metrics = [
+    statsMetric('Track average', mean == null ? '—' : `${formatAverage(mean)} / 10`),
+    statsMetric('Median rating', median == null ? '—' : `${formatAverage(median)} / 10`),
+    statsMetric('Tracks rated', scores.length, statsSelection.startsWith('release:') ? `of ${releases.find(item => String(item.id) === statsSelection.slice(8))?.tracks?.length || 0}` : ''),
+    statsMetric('Highest rating', highest == null ? '—' : `${formatAverage(highest)} / 10`),
+    ...(artistScore == null || artistRatingMode === 'songs' ? [] : [statsMetric('Artist score', `${formatAverage(artistScore)} / 10`, 'average of rated release scores')])
+  ].join('');
+  const releaseChart = releaseList.length ? `<section class="stats-panel"><h3>Release averages</h3><div class="stats-release-list">${releaseList.slice(0, 12).map(record => {
+    const average = scoreInfo(record).average;
+    const width = average == null ? 0 : average * 10;
+    return `<div class="stats-release-row"><span class="stats-release-name" title="${escapeAttr(record.title)}">${escapeHTML(record.title)}</span><div class="stats-release-track"><span style="width:${width}%"></span></div><strong>${average == null ? '—' : formatAverage(average)}</strong></div>`;
+  }).join('')}</div></section>` : '';
+  content.innerHTML = `<div class="stats-title-row"><div><h2>${escapeHTML(title)}</h2><p>${escapeHTML(subtitle)}</p></div></div><div class="stats-metrics">${metrics}</div><section class="stats-panel"><h3>Track rating distribution</h3><p class="stats-panel-note">Songs per rounded whole-number score</p>${ratingDistributionMarkup(scores)}</section>${releaseChart}`;
+}
+
 function artistScoreLabel(info) {
   if (info.average == null) return info.mode === 'releases' ? 'No rated releases yet' : 'No rated songs yet';
   const unit = info.mode === 'releases' ? 'release' : 'song';
@@ -1222,7 +1330,7 @@ function recordMarkup(record) {
 function renderLibrary() {
   $('#all-count').textContent = records.length;
   const names = {all: 'All records', rated: 'Rated', unrated: 'In progress'};
-  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : names[activeFilter]) : activePage === 'artist' ? $('#artist-page-name').textContent : 'Find music';
+  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : names[activeFilter]) : activePage === 'artist' ? $('#artist-page-name').textContent : activePage === 'stats' ? 'Stats' : 'Find music';
   $('#library-title').childNodes[0].textContent = activeFilter === 'all' ? 'On your shelf ' : names[activeFilter] + ' ';
   let visible = records.filter(record => {
     const info = scoreInfo(record);
@@ -1233,6 +1341,7 @@ function renderLibrary() {
   $('#shelf-count').textContent = activeFilter === 'all' ? visible.length + savedArtists.length : visible.length;
   renderShelfRows(visible);
   renderArtistScores();
+  if ($('#stats-page')) renderStats();
   const empty = $('#empty-state');
   empty.classList.toggle('visible', visible.length === 0 && (activeFilter !== 'all' ? records.length > 0 : savedArtists.length === 0));
   if (visible.length === 0 && records.length && activeFilter !== 'all') {
@@ -1245,13 +1354,15 @@ function renderLibrary() {
 }
 
 function setPage(page) {
-  activePage = page === 'discover' ? 'discover' : 'shelf';
+  activePage = ['discover', 'stats'].includes(page) ? page : 'shelf';
   artistRequestId++;
   $('#shelf-page').hidden = activePage !== 'shelf';
   $('#discover-page').hidden = activePage !== 'discover';
+  $('#stats-page').hidden = activePage !== 'stats';
   $('#artist-page').hidden = true;
-  document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === (activePage === 'artist' ? 'discover' : activePage)));
-  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : {rated: 'Rated', unrated: 'In progress'}[activeFilter]) : 'Find music';
+  document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === activePage));
+  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : {rated: 'Rated', unrated: 'In progress'}[activeFilter]) : activePage === 'stats' ? 'Stats' : 'Find music';
+  if (activePage === 'stats') renderStats();
   window.scrollTo(0, 0);
 }
 
@@ -1266,6 +1377,7 @@ async function openArtist(artistOrId, returnPage = activePage) {
   activePage = 'artist';
   $('#shelf-page').hidden = true;
   $('#discover-page').hidden = true;
+  $('#stats-page').hidden = true;
   $('#artist-page').hidden = false;
   document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === 'discover'));
   $('#artist-page-name').textContent = artist.artistName;
@@ -1804,6 +1916,10 @@ $('#auth-signout').addEventListener('click', async () => {
 $('#filter-select').addEventListener('change', event => {
   activeFilter = event.target.value;
   renderLibrary();
+});
+$('#stats-entity-select').addEventListener('change', event => {
+  statsSelection = event.target.value;
+  renderStats();
 });
 $('#add-shelf-row-toggle').addEventListener('click', () => {
   const menu = $('#add-shelf-row-menu');

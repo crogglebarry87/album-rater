@@ -10,6 +10,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - Rate tracks from 1 to 10 with up to two decimal places. Release averages use rated tracks only. Track order can be customized; original track numbers remain visible while reordering.
 - When the catalog has matching standard and deluxe/expanded album or EP editions, switch between them in the rating window. Ratings for matching song titles carry across editions.
 - Choose whether artist averages weigh every rated song equally or each rated release equally.
+- Open Stats to view an artist's or release's mean, median, highest score, rated-track count, score distribution, and per-release averages for artists, based on your saved ratings.
 - Add, remove, filter, sort, and reorder shelf rows, including multiple rows of the same type. Drag a row handle or focus it and press the up/down arrows to change row order.
 - Filter the shelf by all records, rated records, or records still in progress. Record rows can be sorted by date added, title, artist, average score, or Custom order; artist rows by recently saved, name, rating, or Custom order. In Custom order, drag items or focus one and press the left/right arrows to rearrange it.
 - When signed in, shelf layout, filters, row order, sort choices, and custom item order sync to the account; otherwise they stay in this browser.
@@ -44,7 +45,7 @@ This repository includes a `render.yaml` Blueprint for a Render Static Site. In 
 
 - `index.html` — page structure and interface.
 - `style.css` — layout, colors, and responsive styles.
-- `game.js` — artist and album search, saved artists, account sign-in, cloud sync, track ratings, and averages.
+- `game.js` — artist and album search, saved artists, account sign-in, cloud sync, track ratings, averages, and statistics.
 - `supabase-config.js` — the Supabase project URL and browser publishable key.
 - `supabase-setup.sql` — the collection table, shelf row storage, and row security policies.
 - `supabase/functions/delete-account/index.ts` — authenticated server-side account deletion.

@@ -23,6 +23,7 @@
       <nav class="nav-list page-nav" aria-label="Pages">
         <button class="nav-item active" data-page="shelf"><span class="nav-icon">▦</span><span class="nav-label">Record shelf</span><span class="nav-count" id="all-count">0</span></button>
         <button class="nav-item" data-page="discover"><span class="nav-icon">⌕</span><span class="nav-label">Find music</span></button>
+        <button class="nav-item" data-page="stats"><span class="nav-icon">▥</span><span class="nav-label">Stats</span></button>
       </nav>
       <div class="sidebar-bottom"><span class="tiny-vinyl">◉</span><span>Your taste, on record.</span></div>
     </aside>
@@ -70,6 +71,14 @@
         <div class="results-section-heading records-heading-wrap" id="records-heading" hidden><div class="results-subheading">ALBUMS, EPs &amp; SINGLES</div><label class="search-sort-control">Sort<select class="search-sort-select" aria-label="Sort album results"><option value="relevant">Relevant</option><option value="popular">Popular (approx.)</option></select></label></div>
         <div id="search-results" class="search-results" aria-live="polite"></div>
       </section>
+      </div>
+      <div class="page-view" id="stats-page" hidden>
+        <section class="stats-section" aria-labelledby="stats-title">
+          <div class="section-heading stats-heading"><div><span class="section-kicker">YOUR LISTENING DATA</span><h1 id="stats-title">Stats</h1></div></div>
+          <p class="stats-intro">Explore ratings for an artist or a release on your shelf.</p>
+          <label class="stats-picker" for="stats-entity-select">Artist or release<select id="stats-entity-select" aria-label="Choose an artist or release"></select></label>
+          <div id="stats-content" class="stats-content" aria-live="polite"></div>
+        </section>
       </div>
       <div class="page-view" id="artist-page" hidden>
         <section class="artist-discography-section">

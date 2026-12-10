@@ -30,6 +30,11 @@
     <main class="main-content">
       <header class="topbar">
         <div class="crumb"><span>SIDE A</span><span class="crumb-slash">/</span><strong id="view-name">Record shelf</strong></div>
+        <form class="search-form topbar-search-form" id="search-form">
+          <span class="search-symbol" aria-hidden="true">⌕</span>
+          <input id="search-input" type="search" placeholder="Search albums and artists" autocomplete="off" aria-label="Search albums and artists">
+          <button type="submit" id="search-button"><span>Search</span><b>↗</b></button>
+        </form>
         <div class="topbar-actions"><div class="topbar-note"><span class="status-dot"></span> YOUR PERSONAL LISTENING LOG</div><button class="account-button" id="account-button" type="button">Sign in</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode"><span class="theme-icon" aria-hidden="true">☼</span><span class="theme-label">Light mode</span></button></div>
       </header>
 
@@ -57,12 +62,7 @@
 
       <section class="search-section" aria-label="Search music">
         <div class="section-heading"><div><span class="section-kicker">START A NEW LIST</span><h2>Find a record</h2></div><span class="step-note">01 <i>—</i> SEARCH</span></div>
-        <form class="search-form" id="search-form">
-          <span class="search-symbol" aria-hidden="true">⌕</span>
-          <input id="search-input" type="search" placeholder="Search album or artist…" autocomplete="off" aria-label="Search albums and artists">
-          <button type="submit" id="search-button"><span>Search</span><b>↗</b></button>
-        </form>
-        <div class="search-hint">Albums, EPs, and singles appear as you type.</div>
+        <div class="search-hint">Albums, EPs, singles, and artists appear as you type in the header search.</div>
         <div id="search-message" class="search-message" aria-live="polite"></div>
         <div class="artist-results-section" id="artist-results-section" hidden><div class="results-subheading">ARTISTS</div><div class="artist-results" id="artist-results"></div></div>
         <div class="results-subheading records-subheading" id="records-heading" hidden>ALBUMS, EPs &amp; SINGLES</div>

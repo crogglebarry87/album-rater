@@ -415,6 +415,7 @@ async function performSearch(query, requestId) {
 
 function scheduleSearch() {
   clearTimeout(searchTimer);
+  if (activePage !== 'discover') setPage('discover');
   const button = $('#search-button');
   button.disabled = false;
   button.querySelector('span').textContent = 'Search';
@@ -435,6 +436,7 @@ function onSearch(event) {
   event.preventDefault();
   clearTimeout(searchTimer);
   const query = $('#search-input').value.trim();
+  if (activePage !== 'discover') setPage('discover');
   if (!query) { showMessage('Type an album or artist to get started.'); return; }
   const requestId = ++searchRequestId;
   searchMatches = [];

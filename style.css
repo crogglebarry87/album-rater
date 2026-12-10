@@ -172,3 +172,12 @@ html[data-theme="dark"] .saved-artist-copy small{color:#b6c7aa}
 @media(max-width:390px){.saved-artist-grid{grid-template-columns:1fr}}
 .search-form{cursor:text}
 .search-form input{align-self:stretch}
+.topbar-search-form{flex:1;min-width:210px;max-width:480px;height:40px;margin:0 24px;border-radius:999px;background:var(--white);border-color:transparent}
+.topbar-search-form:focus-within{border-color:#91a486;box-shadow:0 0 0 2px #71856a1a}
+.topbar-search-form .search-symbol{font-size:23px}
+.topbar-search-form button{height:30px;border-radius:999px}
+html[data-theme="dark"] .topbar-search-form{background:#252a23;border-color:#343a31}
+html[data-theme="dark"] .topbar-search-form:focus-within{border-color:#809276}
+html[data-theme="light"] .topbar-search-form{background:#fbfaf7;border-color:#e4e2d9}
+html[data-theme="light"] .topbar-search-form:focus-within{border-color:#9da893}
+@media(max-width:1000px){.topbar{height:auto;min-height:52px;padding:8px 0;gap:8px;flex-wrap:wrap}.topbar-search-form{order:3;flex:0 0 100%;max-width:none;margin:0;height:38px}.topbar-search-form button{height:29px}}

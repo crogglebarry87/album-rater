@@ -458,8 +458,8 @@ body.is-shelf-dragging{user-select:none}
 .stats-empty{padding:28px 20px;border:1px dashed var(--line);border-radius:5px;color:var(--muted);font-size:12px;text-align:center}
 .stats-title-row h2{margin:0;font:500 24px var(--serif)}
 .stats-title-row p{margin:5px 0 0;color:var(--muted);font-size:11px}
-.stats-metrics{display:flex;flex-wrap:nowrap;gap:10px;margin:18px 0;padding:0 0 5px;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
-.stats-metric{flex:0 0 160px;min-height:96px;padding:14px;border:1px solid var(--line);border-radius:5px;background:var(--surface-raised);display:flex;flex-direction:column;gap:7px;scroll-snap-align:start}
+.stats-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin:18px 0}
+.stats-metric{min-width:0;min-height:96px;padding:14px;border:1px solid var(--line);border-radius:5px;background:var(--surface-raised);display:flex;flex-direction:column;gap:7px}
 .stats-metric>span{color:var(--muted);font:9px var(--mono);letter-spacing:.07em;text-transform:uppercase}
 .stats-metric strong{color:var(--green-dark);font:500 21px var(--mono)}
 .stats-metric small{color:var(--muted);font-size:10px}

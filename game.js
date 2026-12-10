@@ -1,15 +1,44 @@
 const STORAGE_KEY = 'side-a-records-v1';
 const ARTIST_STORAGE_KEY = 'side-a-artists-v1';
+const SHELF_ROWS_KEY = 'side-a-shelf-rows-v1';
+const SHELF_SORT_KEY = 'side-a-shelf-sort-v1';
 const THEME_KEY = 'side-a-theme-v1';
 const ACCENT_KEY = 'side-a-accent-v1';
 const ACCENT_THEMES = ['forest', 'ocean', 'berry', 'amber'];
 const DELETE_ACCOUNT_CONFIRMATION = 'i want to delete my account';
 const COLLECTION_TABLE = 'side_a_collections';
 const API = 'https://itunes.apple.com';
+const SHELF_ROW_TYPES = {
+  all: {title: 'All music', empty: 'Your saved records will appear here.'},
+  albums: {title: 'Albums', empty: 'No albums on your shelf yet.'},
+  eps: {title: 'EPs', empty: 'No EPs on your shelf yet.'},
+  singles: {title: 'Singles', empty: 'No singles on your shelf yet.'},
+  artists: {title: 'Artists', empty: 'Save artists from search to see them here.'}
+};
+
+function loadShelfRows() {
+  try {
+    const stored = localStorage.getItem(SHELF_ROWS_KEY);
+    if (stored === null) return [{id: 'all-music', type: 'all'}, {id: 'saved-artists', type: 'artists'}];
+    const parsed = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all'}, {id: 'saved-artists', type: 'artists'}];
+    return parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string');
+  } catch { return [{id: 'all-music', type: 'all'}, {id: 'saved-artists', type: 'artists'}]; }
+}
+
+function loadShelfSort() {
+  try {
+    const sort = localStorage.getItem(SHELF_SORT_KEY);
+    return ['recent', 'title', 'artist', 'rating'].includes(sort) ? sort : 'recent';
+  } catch { return 'recent'; }
+}
+
 let records = loadRecords();
 let savedArtists = loadSavedArtists();
 let activePage = 'shelf';
 let activeFilter = 'all';
+let shelfRows = loadShelfRows();
+let shelfSort = loadShelfSort();
 let currentRecordId = null;
 let reorderMode = false;
 let currentArtist = null;
@@ -415,10 +444,50 @@ function savedArtistMarkup(artist) {
   return `<button class="saved-artist-card" type="button" data-saved-artist-id="${escapeAttr(artist.artistId)}"><span class="saved-artist-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="saved-artist-copy"><strong>${escapeHTML(artist.artistName)}</strong><span>${escapeHTML(artist.primaryGenreName || 'Artist')}</span><small>${escapeHTML(scoreLabel)}</small></span><span class="saved-artist-arrow" aria-hidden="true">↗</span></button>`;
 }
 
-function renderSavedArtists() {
-  $('#saved-artist-count').textContent = savedArtists.length;
-  $('#saved-artists-section').hidden = savedArtists.length === 0;
-  $('#saved-artist-grid').innerHTML = savedArtists.map(savedArtistMarkup).join('');
+function saveShelfRows() {
+  try { localStorage.setItem(SHELF_ROWS_KEY, JSON.stringify(shelfRows)); } catch {}
+}
+
+function updateShelfRowMenu() {
+  let available = 0;
+  $('#add-shelf-row-menu').querySelectorAll('[data-add-shelf-row]').forEach(button => {
+    const exists = shelfRows.some(row => row.type === button.dataset.addShelfRow);
+    button.hidden = exists;
+    if (!exists) available++;
+  });
+  $('#add-shelf-row-menu .add-shelf-row-empty').hidden = available > 0;
+}
+
+function shelfRowMarkup(row, visibleRecords) {
+  const definition = SHELF_ROW_TYPES[row.type];
+  const items = row.type === 'artists'
+    ? savedArtists
+    : row.type === 'all'
+      ? visibleRecords
+      : visibleRecords.filter(record => String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
+  const cards = row.type === 'artists' ? items.map(savedArtistMarkup).join('') : items.map(recordMarkup).join('');
+  const emptyText = row.type === 'all' ? '' : `<div class="shelf-row-empty">${escapeHTML(definition.empty)}</div>`;
+  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}"><div class="shelf-row-heading"><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : ''}">${cards || emptyText}</div></section>`;
+}
+
+function renderShelfRows(visibleRecords) {
+  $('#shelf-rows').innerHTML = shelfRows.map(row => shelfRowMarkup(row, visibleRecords)).join('');
+  updateShelfRowMenu();
+}
+
+function addShelfRow(type) {
+  if (!SHELF_ROW_TYPES[type] || shelfRows.some(row => row.type === type)) return;
+  shelfRows.push({id: `${type}-${Date.now()}`, type});
+  saveShelfRows();
+  renderLibrary();
+  $('#add-shelf-row-menu').hidden = true;
+  $('#add-shelf-row-toggle').setAttribute('aria-expanded', 'false');
+}
+
+function removeShelfRow(id) {
+  shelfRows = shelfRows.filter(row => row.id !== id);
+  saveShelfRows();
+  renderLibrary();
 }
 
 function updateArtistSaveControls() {
@@ -698,7 +767,6 @@ function recordMarkup(record) {
 }
 
 function renderLibrary() {
-  const grid = $('#album-grid');
   $('#all-count').textContent = records.length;
   const names = {all: 'All records', rated: 'Rated', unrated: 'In progress'};
   $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : names[activeFilter]) : activePage === 'artist' ? $('#artist-page-name').textContent : 'Find music';
@@ -709,7 +777,7 @@ function renderLibrary() {
     if (activeFilter === 'unrated') return info.count === 0 || info.count < info.total;
     return true;
   });
-  const sort = $('#sort-select').value;
+  const sort = shelfSort;
   visible = [...visible].sort((a, b) => {
     if (sort === 'title') return a.title.localeCompare(b.title);
     if (sort === 'artist') return a.artist.localeCompare(b.artist);
@@ -717,11 +785,10 @@ function renderLibrary() {
     return b.addedAt - a.addedAt;
   });
   $('#shelf-count').textContent = visible.length;
-  grid.innerHTML = visible.map(recordMarkup).join('');
-  renderSavedArtists();
+  renderShelfRows(visible);
   renderArtistScores();
   const empty = $('#empty-state');
-  empty.classList.toggle('visible', visible.length === 0);
+  empty.classList.toggle('visible', visible.length === 0 && (activeFilter !== 'all' ? records.length > 0 : savedArtists.length === 0));
   if (visible.length === 0 && records.length && activeFilter !== 'all') {
     $('h3', empty).textContent = activeFilter === 'rated' ? 'No rated records yet.' : 'All caught up.';
     $('p', empty).textContent = activeFilter === 'rated' ? 'Rate a song to see the record here.' : 'You’ve finished rating every track on your shelf.';
@@ -884,21 +951,22 @@ $('#artist-back').addEventListener('click', () => setPage('discover'));
 $('#artist-save-button').addEventListener('click', () => {
   if (currentArtist) toggleSavedArtist(currentArtist);
 });
-$('#saved-artist-grid').addEventListener('click', event => {
-  const button = event.target.closest('[data-saved-artist-id]');
-  if (!button) return;
-  const artist = savedArtists.find(item => String(item.artistId) === button.dataset.savedArtistId);
-  if (artist) openArtist(artist);
-});
 $('#artist-discography').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
   if (button) addAlbum(button.dataset.add, button);
 });
-$('#album-grid').addEventListener('click', event => {
-  const card = event.target.closest('[data-open]');
-  if (card) openRecord(card.dataset.open);
+$('#shelf-rows').addEventListener('click', event => {
+  const removeRow = event.target.closest('[data-remove-shelf-row]');
+  if (removeRow) { removeShelfRow(removeRow.dataset.removeShelfRow); return; }
+  const record = event.target.closest('[data-open]');
+  if (record) { openRecord(record.dataset.open); return; }
+  const savedArtist = event.target.closest('[data-saved-artist-id]');
+  if (savedArtist) {
+    const artist = savedArtists.find(item => String(item.artistId) === savedArtist.dataset.savedArtistId);
+    if (artist) openArtist(artist);
+  }
 });
-$('#album-grid').addEventListener('keydown', event => {
+$('#shelf-rows').addEventListener('keydown', event => {
   if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-open]')) {
     event.preventDefault(); openRecord(event.target.dataset.open);
   }
@@ -985,10 +1053,38 @@ $('#auth-signout').addEventListener('click', async () => {
     $('#auth-dialog').close();
   }
 });
-$('#sort-select').addEventListener('change', renderLibrary);
+$('#sort-select').value = shelfSort;
+$('#sort-select').addEventListener('change', event => {
+  shelfSort = event.target.value;
+  try { localStorage.setItem(SHELF_SORT_KEY, shelfSort); } catch {}
+  renderLibrary();
+});
 $('#filter-select').addEventListener('change', event => {
   activeFilter = event.target.value;
   renderLibrary();
+});
+$('#add-shelf-row-toggle').addEventListener('click', () => {
+  const menu = $('#add-shelf-row-menu');
+  menu.hidden = !menu.hidden;
+  $('#add-shelf-row-toggle').setAttribute('aria-expanded', String(!menu.hidden));
+});
+$('#add-shelf-row-menu').addEventListener('click', event => {
+  const option = event.target.closest('[data-add-shelf-row]');
+  if (option) addShelfRow(option.dataset.addShelfRow);
+});
+document.addEventListener('pointerdown', event => {
+  const menu = $('#add-shelf-row-menu');
+  if (!menu.hidden && !$('.shelf-row-manager').contains(event.target)) {
+    menu.hidden = true;
+    $('#add-shelf-row-toggle').setAttribute('aria-expanded', 'false');
+  }
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('#add-shelf-row-menu').hidden) {
+    $('#add-shelf-row-menu').hidden = true;
+    $('#add-shelf-row-toggle').setAttribute('aria-expanded', 'false');
+    $('#add-shelf-row-toggle').focus();
+  }
 });
 $('#settings-toggle').addEventListener('click', () => {
   setSettingsOpen($('#settings-panel').hidden);

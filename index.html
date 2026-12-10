@@ -45,13 +45,9 @@
 
       <div class="page-view" id="shelf-page">
       <section class="library-section">
-        <div class="section-heading library-heading"><div><span class="section-kicker">YOUR COLLECTION</span><h2 id="library-title">On your shelf <span id="shelf-count">0</span></h2></div><div class="shelf-controls"><div class="filter-control"><span>SHOW</span><select id="filter-select" aria-label="Filter records"><option value="all">All records</option><option value="rated">Rated</option><option value="unrated">In progress</option></select></div><div class="sort-control"><span>ORDER</span><select id="sort-select" aria-label="Sort records"><option value="recent">Recently added</option><option value="title">Title A–Z</option><option value="artist">Artist A–Z</option><option value="rating">Highest rated</option></select></div></div></div>
-        <div class="album-grid" id="album-grid"></div>
+        <div class="section-heading library-heading"><div><span class="section-kicker">YOUR COLLECTION</span><h2 id="library-title">On your shelf <span id="shelf-count">0</span></h2></div><div class="shelf-controls"><div class="filter-control"><span>SHOW</span><select id="filter-select" aria-label="Filter records"><option value="all">All records</option><option value="rated">Rated</option><option value="unrated">In progress</option></select></div><div class="sort-control"><span>ORDER</span><select id="sort-select" aria-label="Sort records"><option value="recent">Recently added</option><option value="title">Title A–Z</option><option value="artist">Artist A–Z</option><option value="rating">Highest rated</option></select></div><div class="shelf-row-manager"><button class="add-shelf-row-button" id="add-shelf-row-toggle" type="button" aria-expanded="false" aria-controls="add-shelf-row-menu">+ Add row</button><div class="add-shelf-row-menu" id="add-shelf-row-menu" hidden><div class="add-shelf-row-heading">ADD A ROW</div><button type="button" data-add-shelf-row="all">All music</button><button type="button" data-add-shelf-row="albums">Albums</button><button type="button" data-add-shelf-row="eps">EPs</button><button type="button" data-add-shelf-row="singles">Singles</button><button type="button" data-add-shelf-row="artists">Artists</button><div class="add-shelf-row-empty" hidden>All row types are on your shelf.</div></div></div></div></div>
+        <div id="shelf-rows" class="shelf-rows"></div>
         <div id="empty-state" class="empty-state"><div class="empty-illustration"><span>◉</span><i>✳</i></div><h3>Your shelf is waiting.</h3><p>Search for a favorite record above to start building your collection.</p></div>
-      </section>
-      <section class="saved-artists-section" id="saved-artists-section" hidden>
-        <div class="section-heading library-heading"><div><span class="section-kicker">YOUR COLLECTION</span><h2>Saved artists <span id="saved-artist-count">0</span></h2></div></div>
-        <div class="saved-artist-grid" id="saved-artist-grid"></div>
       </section>
       </div>
 

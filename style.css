@@ -106,3 +106,8 @@ html[data-theme="dark"] .auth-field input::placeholder{color:#81887b}
 html[data-theme="dark"] .auth-message.success,html[data-theme="dark"] .auth-switch{color:#adc1a1}
 html[data-theme="dark"] .auth-signout{color:#e4947e;border-color:#895d4c}
 @media(max-width:390px){.topbar-actions{gap:6px}.account-button{padding:0 7px;font-size:9px}}
+.password-input-wrap{position:relative;width:100%}
+.password-input-wrap input{padding-right:58px}
+.password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:4px;border:0;background:transparent;color:var(--green-dark);font:10px var(--sans);cursor:pointer}
+.password-toggle:hover{text-decoration:underline}
+html[data-theme="dark"] .password-toggle{color:#b4c6a8}

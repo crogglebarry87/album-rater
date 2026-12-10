@@ -75,6 +75,13 @@ function authMessage(message, kind = '') {
   node.className = `auth-message ${kind}`;
 }
 
+function resetPasswordVisibility() {
+  $('#auth-password').type = 'password';
+  $('#password-toggle').textContent = 'Show';
+  $('#password-toggle').setAttribute('aria-label', 'Show password');
+  $('#password-toggle').setAttribute('aria-pressed', 'false');
+}
+
 function updateAuthUI() {
   const configured = Boolean(supabaseClient);
   const signedIn = Boolean(currentUser);
@@ -409,7 +416,17 @@ $('#account-button').addEventListener('click', () => {
 });
 $('#auth-close').addEventListener('click', () => $('#auth-dialog').close());
 $('#auth-form').addEventListener('submit', submitAuth);
+$('#password-toggle').addEventListener('click', () => {
+  const password = $('#auth-password');
+  const show = password.type === 'password';
+  password.type = show ? 'text' : 'password';
+  $('#password-toggle').textContent = show ? 'Hide' : 'Show';
+  $('#password-toggle').setAttribute('aria-label', `${show ? 'Hide' : 'Show'} password`);
+  $('#password-toggle').setAttribute('aria-pressed', String(show));
+});
+$('#auth-dialog').addEventListener('close', resetPasswordVisibility);
 $('#auth-switch').addEventListener('click', () => {
+  resetPasswordVisibility();
   authMode = authMode === 'signin' ? 'signup' : 'signin';
   authMessage('');
   updateAuthUI();

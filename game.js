@@ -376,7 +376,7 @@ function detailMarkup(record) {
   const tracks = [...(record.tracks || [])].sort((a, b) => a.number - b.number);
   return `<div class="detail-head">${record.artwork ? `<img class="detail-art" src="${escapeAttr(artwork(record.artwork, 320))}" alt="${escapeAttr(record.title)} cover">` : '<div class="detail-art album-fallback">A</div>'}
     <div class="detail-copy"><div class="detail-kicker">${escapeHTML(record.type || 'ALBUM / EP')} ${record.year ? `· ${escapeHTML(record.year)}` : ''}</div><h2>${escapeHTML(record.title)}</h2><p>${escapeHTML(record.artist)} · ${tracks.length} tracks</p><div class="detail-score"><strong>${formatAverage(info.average)}</strong><span>/ 10${info.count ? ` · ${info.count} of ${info.total} rated` : ' · no tracks rated yet'}</span></div></div></div>
-    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><span>YOUR SCORE · 1–10</span></div><div class="track-list">${tracks.map((track, index) => `<div class="track-row"><span class="track-num">${String(index + 1).padStart(2, '0')}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><details class="rating-menu"><summary class="rating-trigger" aria-label="Set score for ${escapeAttr(track.name)}"><span>${track.rating ? `${track.rating} / 10` : 'Rate'}</span><span class="rating-caret" aria-hidden="true">⌄</span></summary><form class="rating-popover" data-rating-form="${track.id}"><label>YOUR SCORE <span>1–10</span><input name="rating" type="number" min="1" max="10" step="1" inputmode="numeric" placeholder="Type 1 to 10" value="${track.rating ?? ''}" required></label><div class="rating-actions"><button class="rating-save" type="submit">Save</button>${track.rating ? '<button class="rating-clear" type="button" data-clear-rating="">Clear</button>' : ''}</div></form></details></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
+    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><span>TYPE SCORE · 1–10</span></div><div class="track-list">${tracks.map((track, index) => `<div class="track-row"><span class="track-num">${String(index + 1).padStart(2, '0')}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="rating-entry"><input class="rating-number" data-rating-input="${track.id}" type="number" min="1" max="10" step="1" inputmode="numeric" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10"></div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
     <div class="detail-actions"><span>AVERAGE USES TRACKS YOU’VE RATED</span><button class="remove-button" data-remove="${record.id}">Remove from shelf</button></div>`;
 }
 
@@ -412,13 +412,6 @@ function removeRecord(id) {
 
 $('#search-form').addEventListener('submit', onSearch);
 $('#search-input').addEventListener('input', scheduleSearch);
-function closeRatingMenusOutside(event) {
-  document.querySelectorAll('.rating-menu[open]').forEach(menu => {
-    if (!menu.contains(event.target)) menu.open = false;
-  });
-}
-document.addEventListener('pointerdown', closeRatingMenusOutside, true);
-document.addEventListener('click', closeRatingMenusOutside, true);
 $('#search-results').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
   if (button) addAlbum(button.dataset.add);
@@ -433,22 +426,17 @@ $('#album-grid').addEventListener('keydown', event => {
   }
 });
 $('#dialog-content').addEventListener('click', event => {
-  const clear = event.target.closest('[data-clear-rating]');
   const remove = event.target.closest('[data-remove]');
-  if (clear) {
-    const form = clear.closest('[data-rating-form]');
-    setRating(form.dataset.ratingForm, null);
-  }
   if (remove) removeRecord(remove.dataset.remove);
 });
-$('#dialog-content').addEventListener('submit', event => {
-  const form = event.target.closest('[data-rating-form]');
-  if (!form) return;
-  event.preventDefault();
-  const input = form.elements.rating;
-  const value = Number(input.value);
-  if (!input.reportValidity() || !Number.isInteger(value) || value < 1 || value > 10) return;
-  setRating(form.dataset.ratingForm, value);
+$('#dialog-content').addEventListener('change', event => {
+  const input = event.target.closest('[data-rating-input]');
+  if (!input) return;
+  const value = input.value.trim();
+  if (!value) { setRating(input.dataset.ratingInput, null); return; }
+  const score = Number(value);
+  if (!input.reportValidity() || !Number.isInteger(score) || score < 1 || score > 10) return;
+  setRating(input.dataset.ratingInput, score);
 });
 $('#dialog-close').addEventListener('click', () => $('#album-dialog').close());
 $('#album-dialog').addEventListener('close', () => { currentRecordId = null; });

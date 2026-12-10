@@ -65,6 +65,7 @@ html[data-theme="light"] .account-button:hover{border-color:#829179}
 .auth-config-note{margin:17px 0 0;padding:13px;border:1px solid #b88168;border-radius:4px;background:#d5764f12;color:#9d654f;font-size:11px;line-height:1.55}
 .auth-config-note code{font:10px var(--mono)}
 .auth-field{display:flex;flex-direction:column;gap:7px;margin-top:13px;color:#73796d;font:9px var(--mono);letter-spacing:.06em}
+#signup-username-field[hidden]{display:none}
 .auth-field input{height:39px;padding:0 10px;border:1px solid #d9d8cf;border-radius:3px;outline:0;background:var(--white);color:var(--ink);font:12px var(--sans);letter-spacing:normal}
 .auth-field input:focus{border-color:var(--green)}
 .auth-field input::placeholder{color:#a2a59a}

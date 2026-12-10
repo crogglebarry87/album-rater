@@ -135,6 +135,7 @@
       <div class="auth-config-note" id="auth-config-note" hidden>Account sign-in needs a Supabase project. Add your project URL and publishable key in <code>supabase-config.js</code>, then run <code>supabase-setup.sql</code> in the Supabase SQL Editor.</div>
       <div id="auth-form-panel">
         <form id="auth-form">
+          <label class="auth-field" id="signup-username-field" hidden>Username<input id="signup-username" name="username" type="text" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" placeholder="3–20 letters, numbers, or underscores"></label>
           <label class="auth-field">Email<input id="auth-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
           <div class="auth-field"><label for="auth-password">Password</label><div class="password-input-wrap"><input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required><button class="password-toggle" id="password-toggle" type="button" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="eye-shape" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle class="eye-shape" cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></div></div>
           <div class="auth-message" id="auth-message" aria-live="polite"></div>
@@ -153,6 +154,15 @@
       </div>
       <div class="auth-signed-in" id="auth-signed-in" hidden>
         <div class="auth-email-display" id="auth-email-display"></div>
+        <section class="account-settings-section" aria-labelledby="account-username-title">
+          <h3 id="account-username-title">Username</h3>
+          <p>Choose a unique 3–20 character username using letters, numbers, or underscores. It appears on ratings you share.</p>
+          <form id="username-form">
+            <label class="auth-field" for="account-username">Username<input id="account-username" type="text" autocomplete="username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" placeholder="3–20 letters, numbers, or underscores" required></label>
+            <div class="auth-message" id="username-message" aria-live="polite"></div>
+            <button class="auth-submit" id="username-submit" type="submit">Save username</button>
+          </form>
+        </section>
         <div class="sync-indicator" id="account-sync-status">Your shelf is synced to your account.</div><button class="retry-cloud-shelf" id="retry-cloud-shelf" type="button" hidden>Retry</button>
         <section class="account-settings-section" aria-labelledby="change-password-title">
           <h3 id="change-password-title">Change password</h3>

@@ -43,6 +43,7 @@ function loadColorTheme() {
 }
 const DELETE_ACCOUNT_CONFIRMATION = 'i want to delete my account';
 const COLLECTION_TABLE = 'side_a_collections';
+const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 const API = 'https://itunes.apple.com';
 const SHELF_ROW_TYPES = {
   all: {title: 'All music', empty: 'Your saved records will appear here.'},
@@ -96,6 +97,7 @@ let artistRatingMode = loadArtistRatingMode();
 let currentRecordId = null;
 let currentPreviewRecord = null;
 let currentSharedRelease = false;
+let currentSharedBy = '';
 let currentEditionId = null;
 let editionLookupRequestId = 0;
 let reorderMode = false;
@@ -281,6 +283,8 @@ function updateAuthUI() {
   $('#auth-recovery-panel').hidden = !passwordRecoveryMode;
   $('#auth-switch').hidden = !configured || signedIn || passwordRecoveryMode;
   $('#password-reset-button').hidden = authMode !== 'signin';
+  $('#signup-username-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
+  $('#signup-username').required = authMode === 'signup' && !signedIn && !passwordRecoveryMode;
   $('#account-button').textContent = signedIn ? 'My account' : 'Sign in';
   if (passwordRecoveryMode) {
     $('#auth-title').textContent = 'Reset your password';
@@ -289,6 +293,7 @@ function updateAuthUI() {
     $('#auth-title').textContent = 'Your account';
     $('#auth-description').textContent = 'Your records and saved artists are connected to this account.';
     $('#auth-email-display').textContent = currentUser.email || 'Signed in';
+    $('#account-username').value = String(currentUser.user_metadata?.username || '');
   } else if (configured) {
     $('#auth-title').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
     $('#auth-description').textContent = authMode === 'signup' ? 'Create an account to keep your shelf and ratings across devices.' : 'Sign in to keep your shelf and ratings with your account.';
@@ -421,13 +426,19 @@ async function submitAuth(event) {
   if (!supabaseClient) return;
   const email = $('#auth-email').value.trim();
   const password = $('#auth-password').value;
+  const username = $('#signup-username').value.trim().toLowerCase();
   const submit = $('#auth-submit');
+  if (authMode === 'signup' && !USERNAME_PATTERN.test(username)) {
+    authMessage('Use a username with 3–20 letters, numbers, or underscores.', 'error');
+    $('#signup-username').focus();
+    return;
+  }
   submit.disabled = true;
   submit.textContent = authMode === 'signup' ? 'Creating…' : 'Signing in…';
   authMessage('');
   try {
     if (authMode === 'signup') {
-      const {data, error} = await supabaseClient.auth.signUp({email, password, options: {emailRedirectTo: window.location.origin}});
+      const {data, error} = await supabaseClient.auth.signUp({email, password, options: {emailRedirectTo: window.location.origin, data: {username}}});
       if (error) throw error;
       if (data.session) {
         $('#auth-dialog').close();
@@ -440,10 +451,47 @@ async function submitAuth(event) {
       $('#auth-dialog').close();
     }
   } catch (error) {
-    authMessage(error.message || 'Could not complete sign in. Please try again.', 'error');
+    let message = error.message || 'Could not complete sign in. Please try again.';
+    if (authMode === 'signup' && /username.*taken|side_a_profiles|duplicate key|database error saving new user/i.test(error.message || '')) {
+      message = 'Could not create the account. The username may be taken; check that the updated Supabase setup SQL is installed.';
+    }
+    authMessage(message, 'error');
   } finally {
     submit.disabled = false;
     updateAuthUI();
+  }
+}
+
+async function saveUsername(event) {
+  event.preventDefault();
+  if (!supabaseClient || !currentUser) return;
+  const username = $('#account-username').value.trim().toLowerCase();
+  if (!USERNAME_PATTERN.test(username)) {
+    accountMessage('#username-message', 'Use 3–20 letters, numbers, or underscores.', 'error');
+    $('#account-username').focus();
+    return;
+  }
+  const button = $('#username-submit');
+  button.disabled = true;
+  button.textContent = 'Saving…';
+  accountMessage('#username-message', '');
+  try {
+    const {data, error} = await supabaseClient.auth.updateUser({data: {...(currentUser.user_metadata || {}), username}});
+    if (error) throw error;
+    currentUser = data.user || {...currentUser, user_metadata: {...(currentUser.user_metadata || {}), username}};
+    updateAuthUI();
+    accountMessage('#username-message', 'Username saved.', 'success');
+  } catch (error) {
+    let message = error.message || 'Could not save your username.';
+    if (/side_a_profiles|username.*taken|duplicate key/i.test(error.message || '')) {
+      message = 'That username is already taken. Choose another one.';
+    } else if (/database error updating user/i.test(error.message || '')) {
+      message = 'Could not save the username. It may be taken, or the updated Supabase setup SQL may be missing.';
+    }
+    accountMessage('#username-message', message, 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Save username';
   }
 }
 
@@ -1501,12 +1549,18 @@ function shareReleaseUrl(record) {
   url.hash = '';
   url.searchParams.set('sharedRelease', String(edition.id));
   url.searchParams.set('sharedRatings', encodeSharedRatings(edition.tracks || []));
+  url.searchParams.set('sharedBy', String(currentUser?.user_metadata?.username || '').toLowerCase() || currentSharedBy || 'Guest');
   return url.toString();
 }
 
 async function copyReleaseShareLink() {
   const record = currentDetailRecord();
   if (!record) return;
+  const username = String(currentUser?.user_metadata?.username || '').toLowerCase();
+  if (currentUser && !USERNAME_PATTERN.test(username)) {
+    $('#share-release-status').textContent = 'Set a username in My account before sharing ratings.';
+    return;
+  }
   const url = shareReleaseUrl(record);
   const status = $('#share-release-status');
   try {
@@ -1536,6 +1590,8 @@ async function openSharedReleaseFromUrl() {
     showMessage('This shared release link is invalid.', 'error');
     return;
   }
+  const sharedBy = params.get('sharedBy') || '';
+  currentSharedBy = sharedBy === 'Guest' ? 'Guest' : USERNAME_PATTERN.test(sharedBy.toLowerCase()) ? sharedBy.toLowerCase() : '';
   try {
     const data = await requestCatalog(`${API}/lookup?id=${encodeURIComponent(collectionId)}&entity=song&limit=200`);
     const results = data.results || [];
@@ -2189,11 +2245,18 @@ function renderDetail(id) {
   artistLink.dataset.detailArtistId = record.artistId || '';
   artistLink.textContent = record.artist;
   artistLine.replaceChildren(artistLink, document.createTextNode(` · ${(record.tracks || []).length} tracks`));
+  if (currentSharedRelease) {
+    const byline = document.createElement('div');
+    byline.className = 'shared-rating-byline';
+    byline.textContent = currentSharedBy ? `Ratings shared by ${currentSharedBy === 'Guest' ? 'Guest' : '@' + currentSharedBy}` : 'Shared ratings snapshot';
+    $('.detail-copy', $('#dialog-content')).append(byline);
+  }
 }
 
 function openRecord(id, previewRecord = null) {
   reorderMode = false;
   currentSharedRelease = false;
+  currentSharedBy = '';
   currentPreviewRecord = records.some(record => String(record.id) === String(id)) ? null : previewRecord;
   currentEditionId = String(id);
   renderDetail(id);
@@ -2657,7 +2720,7 @@ $('#dialog-close').addEventListener('click', () => $('#album-dialog').close());
 $('#album-dialog').addEventListener('click', event => {
   if (event.target === $('#album-dialog')) $('#album-dialog').close();
 });
-$('#album-dialog').addEventListener('close', () => { currentRecordId = null; currentPreviewRecord = null; currentSharedRelease = false; currentEditionId = null; editionLookupRequestId++; reorderMode = false; });
+$('#album-dialog').addEventListener('close', () => { currentRecordId = null; currentPreviewRecord = null; currentSharedRelease = false; currentSharedBy = ''; currentEditionId = null; editionLookupRequestId++; reorderMode = false; });
 $('#account-button').addEventListener('click', () => {
   authMessage('');
   updateAuthUI();
@@ -2677,6 +2740,7 @@ $('#auth-dialog').addEventListener('click', event => {
   if (event.target === $('#auth-dialog')) $('#auth-dialog').close();
 });
 $('#auth-form').addEventListener('submit', submitAuth);
+$('#username-form').addEventListener('submit', saveUsername);
 $('#password-reset-button').addEventListener('click', sendPasswordReset);
 $('#recovery-form').addEventListener('submit', submitPasswordRecovery);
 $('#password-change-form').addEventListener('submit', changePassword);

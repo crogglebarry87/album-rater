@@ -37,3 +37,52 @@ drop policy if exists "Users can delete their own Side A collection" on public.s
 create policy "Users can delete their own Side A collection"
   on public.side_a_collections for delete to authenticated
   using ((select auth.uid()) = user_id);
+
+create table if not exists public.side_a_profiles (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  username text not null check (username ~ '^[a-z0-9_]{3,20}$'),
+  updated_at timestamptz not null default now()
+);
+
+create unique index if not exists side_a_profiles_username_lower_key
+  on public.side_a_profiles (lower(username));
+
+alter table public.side_a_profiles enable row level security;
+revoke all on table public.side_a_profiles from anon, authenticated;
+
+create or replace function public.sync_side_a_username()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  normalized_username text;
+begin
+  if tg_op = 'UPDATE' and new.raw_user_meta_data is not distinct from old.raw_user_meta_data then
+    return new;
+  end if;
+
+  normalized_username := lower(trim(coalesce(new.raw_user_meta_data ->> 'username', '')));
+  if normalized_username = '' then
+    raise exception using errcode = '22023', message = 'A username is required.';
+  end if;
+  if normalized_username !~ '^[a-z0-9_]{3,20}$' then
+    raise exception using errcode = '22023', message = 'Username must use 3–20 letters, numbers, or underscores.';
+  end if;
+
+  insert into public.side_a_profiles (user_id, username)
+  values (new.id, normalized_username)
+  on conflict (user_id) do update
+    set username = excluded.username,
+        updated_at = now();
+  return new;
+exception when unique_violation then
+  raise exception using errcode = '23505', message = 'That username is already taken.';
+end;
+$$;
+
+drop trigger if exists side_a_sync_username on auth.users;
+create trigger side_a_sync_username
+  after insert or update on auth.users
+  for each row execute function public.sync_side_a_username();

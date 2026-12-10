@@ -9,7 +9,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - Select a release suggestion or search result to preview its tracks without adding it to your shelf. The release window's Add to shelf/Remove from shelf button toggles its saved state; search results also have a separate Add button. Artist suggestions open the artist's discography, where releases can be previewed or explicitly added.
 - Save albums, EPs, singles, and artists to your shelf. Track rating and reordering are available for releases on your shelf. Click an artist name in a release's rating window to open their profile.
 - Rate tracks from 1 to 10 with up to two decimal places. Tracks with the same normalized title and artist share a rating across releases, and song averages and stats count that song once. Release averages use rated songs only. Drag the track handles to customize order; original track numbers remain visible while reordering.
-- Share a release's ratings with a link. Anyone opening the link sees a read-only snapshot of the ratings for that release edition.
+- Share a release's ratings with a link. Anyone opening the link sees a read-only snapshot of the ratings for that release edition, labeled with the sharer's username.
 - When the catalog has matching album or EP versions, switch among every found standard, bonus-track, deluxe, expanded, or other edition in the rating window. Ratings for matching song titles carry across editions.
 - Choose whether artist averages weigh every rated song equally or each rated release equally.
 - Use Compare songs to choose which of two rated songs you prefer. Elo-style adjustments move both ratings farther when the lower-rated song wins and less when the higher-rated song wins; similarly rated songs get moderate adjustments. Repeated unchanged matchups use smaller adjustments, down to 0.01.
@@ -19,7 +19,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - When signed in, shelf layout, filters, row order, sort choices, and custom item order sync to the account; otherwise they stay in this browser.
 - Use the Record shelf and Find music pages in the sidebar. Artist profiles return to the shelf or Find Music page they came from.
 - Choose dark or light appearance and a Forest, Ocean, Berry, Amber, Sakura, Lavender, Teal, Slate, Dynamic, or Release art color theme in Settings. Dynamic follows the last album, EP, or single you hovered over. Release art lets you choose a saved release and keeps the page tinted to its cover colors, while preserving the selected light or dark appearance.
-- Create an account to sync records, artists, ratings, and shelf rows across devices. Change your password or delete your account in account settings; request a reset link from the sign-in screen.
+- Create an account with a unique username to sync records, artists, ratings, and shelf rows across devices. Existing users can set a unique username in My account. Change your password or delete your account in account settings; request a reset link from the sign-in screen.
 - Without an account, the shelf stays in browser storage. If the cloud shelf cannot be loaded, use Retry in account settings to try again.
 
 EP labels are inferred from track count (six tracks or fewer), so some short albums may be labeled as EPs.
@@ -33,7 +33,7 @@ Open `index.html` in a modern browser. Searching and loading tracklists need an 
 The account system uses Supabase email and password authentication, with each user's collection stored in a row protected by Row Level Security. To enable it:
 
 1. Create a Supabase project and copy its project URL and publishable key into `supabase-config.js`.
-2. In the Supabase SQL Editor, run `supabase-setup.sql` to create the collection table and user-only access policies. If the table already exists, run the updated script again to add saved-artist and shelf-row storage.
+2. In the Supabase SQL Editor, run `supabase-setup.sql` to create the collection and username tables, the unique-username trigger, and user-only collection policies. Run the updated script again on existing projects to apply these additions.
 3. Install and sign in to the [Supabase CLI](https://supabase.com/docs/guides/cli), then deploy the secure account-deletion function from the repository: `supabase functions deploy delete-account --project-ref nmjkvoecknhoiolefofj`.
 4. In Supabase Authentication settings, add your deployed Render URL to the allowed redirect URLs.
 5. Redeploy the Render site. Visitors can create accounts, change passwords from account settings, or request a password reset email from the sign-in screen. The reset email returns to the deployed site, so keep that URL in Supabase's allowed redirect URLs. Account deletion is available once the Edge Function is deployed.

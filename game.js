@@ -2173,9 +2173,23 @@ function matchupEloAdjustment(chosenRating, otherRating) {
   return Math.max(0.01, Math.round(0.4 * (1 - expectedWin) * 100) / 100);
 }
 
+function matchupChangeAmounts(songs, choice, amount) {
+  const winner = songs[choice];
+  const loser = songs[choice === 0 ? 1 : 0];
+  const roundChange = value => Math.round(Math.max(0, value) * 100) / 100;
+  return {
+    increase: roundChange(Math.min(amount, 10 - Number(winner.rating))),
+    decrease: roundChange(Math.min(amount, Number(loser.rating) - 1))
+  };
+}
+
+function formatMatchupChange(value) {
+  return value.toFixed(2).replace(/0$/, '').replace(/\.$/, '');
+}
+
 function matchupSongCard(song, choice, adjustment) {
-  const amount = adjustment.toFixed(2).replace(/0$/, '').replace(/\.$/, '');
-  return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><h2>${escapeHTML(song.name)}</h2><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${amount}</small></button></article>`;
+  const {increase, decrease} = matchupChangeAmounts(songMatchup.songs, choice, adjustment);
+  return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><h2>${escapeHTML(song.name)}</h2><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${formatMatchupChange(increase)} / −${formatMatchupChange(decrease)}</small></button></article>`;
 }
 
 function renderSongMatchup(message = '') {
@@ -2233,10 +2247,10 @@ function applySongMatchupChoice(choice) {
   const winner = songMatchup.songs[choice];
   const loser = songMatchup.songs[choice === 0 ? 1 : 0];
   if (!winner || !loser) return;
-  const amount = songMatchup.adjustments[choice];
+  const {increase, decrease} = matchupChangeAmounts(songMatchup.songs, choice, songMatchup.adjustments[choice]);
   const nudge = value => Math.max(1, Math.min(10, Math.round(value * 100) / 100));
-  const winnerRating = nudge(winner.rating + amount);
-  const loserRating = nudge(loser.rating - amount);
+  const winnerRating = nudge(winner.rating + increase);
+  const loserRating = nudge(loser.rating - decrease);
   if (writeSavedTrackRating(winner, winnerRating) && writeSavedTrackRating(loser, loserRating)) {
     saveRecords();
     chooseSongMatchup();

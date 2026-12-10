@@ -5,6 +5,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 ## Features
 
 - Search for albums and artists using live suggestions or the full results page. Results can be sorted by relevance or approximate popularity.
+- Choose iTunes, Spotify, or Apple Music as the catalog in My account. The choice syncs to the account; iTunes works without catalog credentials, while Spotify and Apple Music require the site owner to configure their server-side API credentials.
 - Dropdown choice controls can be searched by typing, including shelf filters, row sorting, theme release selection, chart type, and Stats artist/release choices.
 - Select a release suggestion or search result to preview its tracks without adding it to your shelf. The release window's Add to shelf/Remove from shelf button toggles its saved state; search results also have a separate Add button. Artist suggestions open the artist's discography, where releases can be previewed or explicitly added.
 - Save albums, EPs, singles, and artists to your shelf. Track rating and reordering are available for releases on your shelf. Click an artist name in a release's rating window to open their profile.
@@ -26,7 +27,7 @@ EP labels are inferred from track count (six tracks or fewer), so some short alb
 
 ## Run it
 
-Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection and use Apple's public iTunes Search API with its callback response for browser compatibility.
+Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection. iTunes uses Apple's public iTunes Search API; Spotify and Apple Music use their catalog APIs through authenticated Supabase Edge Function requests.
 
 ## Accounts and cloud sync
 
@@ -34,11 +35,14 @@ The account system uses Supabase email and password authentication, with each us
 
 1. Create a Supabase project and copy its project URL and publishable key into `supabase-config.js`.
 2. In the Supabase SQL Editor, run `supabase-setup.sql` to create the collection and username tables, the unique-username trigger, and user-only collection policies. Run the updated script again on existing projects to apply these additions.
-3. Install and sign in to the [Supabase CLI](https://supabase.com/docs/guides/cli), then deploy the secure account-deletion function from the repository: `supabase functions deploy delete-account --project-ref nmjkvoecknhoiolefofj`.
+3. Install and sign in to the [Supabase CLI](https://supabase.com/docs/guides/cli), then deploy the secure account-deletion and catalog-token functions from the repository: `supabase functions deploy delete-account --project-ref nmjkvoecknhoiolefofj` and `supabase functions deploy catalog-token --project-ref nmjkvoecknhoiolefofj`.
 4. In Supabase Authentication settings, add your deployed Render URL to the allowed redirect URLs.
-5. Redeploy the Render site. Visitors can create accounts, change passwords from account settings, or request a password reset email from the sign-in screen. The reset email returns to the deployed site, so keep that URL in Supabase's allowed redirect URLs. Account deletion is available once the Edge Function is deployed.
+5. To enable Spotify, create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and configure its Client ID and Client Secret as Supabase Edge Function secrets. Spotify's Client Credentials flow supplies catalog access without asking each visitor to authorize a Spotify account. To enable Apple Music, create a MusicKit identifier and MusicKit private key in the Apple Developer portal, then configure the Team ID, Key ID, and `.p8` private key as Supabase Edge Function secrets. You can set the single-line values with `supabase secrets set SPOTIFY_CLIENT_ID=... SPOTIFY_CLIENT_SECRET=... APPLE_MUSIC_TEAM_ID=... APPLE_MUSIC_KEY_ID=... --project-ref nmjkvoecknhoiolefofj`; add the private key securely in the Supabase Dashboard, preserving its PEM format. Set `CATALOG_ALLOWED_ORIGINS` to a comma-separated list of deployed and local site origins; this also scopes Apple Music developer tokens to those origins. Never put provider secrets or the Apple private key in browser files.
+6. Redeploy the Render site. Visitors can create accounts, change passwords from account settings, or request a password reset email from the sign-in screen. The reset email returns to the deployed site, so keep that URL in Supabase's allowed redirect URLs. Account deletion and Spotify/Apple Music catalog access are available once their Edge Functions and provider credentials are configured.
 
 The publishable key is intended for browser use; never put a Supabase secret or service-role key in this file. The row policies keep each account's collection private. When a new cloud collection is created, existing browser-only records and artists initialize it; local shelf rows initialize the cloud row settings when the account has none yet. Without Supabase configuration, the site continues to work with browser-only storage.
+
+Provider API references: [Spotify Web API Search](https://developer.spotify.com/documentation/web-api/reference/search) and [Apple Music API Search](https://developer.apple.com/documentation/applemusicapi/search). Spotify uses its server-side Client Credentials flow; Apple Music requests use short-lived ES256 developer tokens generated by the Edge Function.
 
 If account settings reports `column side_a_collections.shelf_rows does not exist`, run the updated `supabase-setup.sql` in the Supabase SQL Editor. Until that migration is applied, records and saved artists can still sync, but shelf row layout and sorting preferences remain local to the browser.
 
@@ -54,4 +58,5 @@ This repository includes a `render.yaml` Blueprint for a Render Static Site. In 
 - `supabase-config.js` — the Supabase project URL and browser publishable key.
 - `supabase-setup.sql` — the collection table, shelf row storage, and row security policies.
 - `supabase/functions/delete-account/index.ts` — authenticated server-side account deletion.
+- `supabase/functions/catalog-token/index.ts` — authenticated server-side Spotify access token and Apple Music developer token creation.
 - `supabase/config.toml` — Supabase function deployment settings.

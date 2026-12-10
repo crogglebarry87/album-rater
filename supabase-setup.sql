@@ -65,6 +65,9 @@ begin
 
   normalized_username := lower(trim(coalesce(new.raw_user_meta_data ->> 'username', '')));
   if normalized_username = '' then
+    if tg_op = 'UPDATE' and trim(coalesce(old.raw_user_meta_data ->> 'username', '')) = '' then
+      return new;
+    end if;
     raise exception using errcode = '22023', message = 'A username is required.';
   end if;
   if normalized_username !~ '^[a-z0-9_]{3,20}$' then

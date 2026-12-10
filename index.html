@@ -163,6 +163,18 @@
             <button class="auth-submit" id="username-submit" type="submit">Save username</button>
           </form>
         </section>
+        <section class="account-settings-section" aria-labelledby="catalog-provider-title">
+          <h3 id="catalog-provider-title">Music catalog</h3>
+          <p>Choose where Side A searches for artists, releases, and track listings. Spotify and Apple Music require catalog credentials configured by the site owner.</p>
+          <label class="auth-field" for="catalog-provider">Catalog provider
+            <select id="catalog-provider">
+              <option value="itunes">iTunes</option>
+              <option value="spotify">Spotify</option>
+              <option value="apple">Apple Music</option>
+            </select>
+          </label>
+          <div class="auth-message" id="catalog-provider-message" aria-live="polite"></div>
+        </section>
         <div class="sync-indicator" id="account-sync-status">Your shelf is synced to your account.</div><button class="retry-cloud-shelf" id="retry-cloud-shelf" type="button" hidden>Retry</button>
         <section class="account-settings-section" aria-labelledby="change-password-title">
           <h3 id="change-password-title">Change password</h3>

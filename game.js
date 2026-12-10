@@ -8,6 +8,7 @@ const DYNAMIC_THEME_KEY = 'side-a-dynamic-theme-v1';
 const LAST_ARTWORK_KEY = 'side-a-last-hovered-artwork-v1';
 const RELEASE_THEME_KEY = 'side-a-release-theme-v1';
 const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
+const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const EXTRA_ACCENT_THEMES = [
   {id: 'sakura', name: 'Sakura'},
   {id: 'lavender', name: 'Lavender'},
@@ -45,6 +46,9 @@ const DELETE_ACCOUNT_CONFIRMATION = 'i want to delete my account';
 const COLLECTION_TABLE = 'side_a_collections';
 const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 const API = 'https://itunes.apple.com';
+const CATALOG_PROVIDERS = ['itunes', 'spotify', 'apple'];
+let catalogProvider = loadCatalogProvider();
+const catalogTokenCache = new Map();
 const SHELF_ROW_TYPES = {
   all: {title: 'All music', empty: 'Your saved records will appear here.'},
   albums: {title: 'Albums', empty: 'No albums on your shelf yet.'},
@@ -126,6 +130,69 @@ let authMode = 'signin';
 const $ = (selector, root = document) => root.querySelector(selector);
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const artwork = (url, size = 600) => url ? url.replace(/\d+x\d+bb\./, `${size}x${size}bb.`) : '';
+
+function normalizeCatalogProvider(provider) {
+  return CATALOG_PROVIDERS.includes(provider) ? provider : 'itunes';
+}
+
+function loadCatalogProvider() {
+  try { return normalizeCatalogProvider(localStorage.getItem(CATALOG_PROVIDER_KEY)); }
+  catch { return 'itunes'; }
+}
+
+function catalogEntityId(provider, id) {
+  return provider === 'itunes' ? String(id) : `${provider}:${id}`;
+}
+
+function catalogEntityParts(value, providerHint = 'itunes') {
+  const match = /^(spotify|apple):(.+)$/.exec(String(value ?? ''));
+  return match ? {provider: match[1], id: match[2]} : {provider: normalizeCatalogProvider(providerHint), id: String(value ?? '')};
+}
+
+async function getCatalogToken(provider) {
+  const cached = catalogTokenCache.get(provider);
+  if (cached && cached.expiresAt > Date.now() + 60000) return cached.token;
+  if (!supabaseClient || !currentUser) throw new Error(`Sign in to use the ${provider === 'apple' ? 'Apple Music' : 'Spotify'} catalog.`);
+  const {data, error} = await supabaseClient.functions.invoke('catalog-token', {body: {provider}});
+  if (error) throw new Error(error.message || `Could not connect to ${provider === 'apple' ? 'Apple Music' : 'Spotify'}.`);
+  if (!data?.token) throw new Error(data?.error || `The ${provider === 'apple' ? 'Apple Music' : 'Spotify'} catalog is not configured yet.`);
+  catalogTokenCache.set(provider, {token: data.token, expiresAt: Date.now() + Number(data.expiresIn || 3000) * 1000});
+  return data.token;
+}
+
+async function requestMusicCatalog(provider, url) {
+  const token = await getCatalogToken(provider);
+  const response = await fetch(url, {headers: {Authorization: `Bearer ${token}`}});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error?.message || data.errors?.[0]?.detail || `${provider === 'apple' ? 'Apple Music' : 'Spotify'} catalog request failed (${response.status}).`);
+  return data;
+}
+
+function appleArtwork(url, size = 600) {
+  return String(url || '').replace(/\{w\}/g, String(size)).replace(/\{h\}/g, String(size)).replace(/\{f\}/g, 'jpg');
+}
+
+function normalizeSpotifyAlbum(album) {
+  const artist = album.artists?.[0];
+  return {
+    collectionId: catalogEntityId('spotify', album.id), catalogProvider: 'spotify',
+    collectionName: album.name, artistName: album.artists?.map(item => item.name).join(', ') || '',
+    artistId: artist?.id ? catalogEntityId('spotify', artist.id) : null,
+    artworkUrl100: album.images?.[0]?.url || '', releaseDate: album.release_date || '',
+    trackCount: album.total_tracks || 0, collectionType: album.album_type
+  };
+}
+
+function normalizeAppleAlbum(item) {
+  const attributes = item.attributes || {};
+  return {
+    collectionId: catalogEntityId('apple', item.id), catalogProvider: 'apple',
+    collectionName: attributes.name || '', artistName: attributes.artistName || '',
+    artistId: attributes.artistId ? catalogEntityId('apple', attributes.artistId) : null,
+    artworkUrl100: appleArtwork(attributes.artwork?.url), releaseDate: attributes.releaseDate || '',
+    trackCount: attributes.trackCount || 0, collectionType: 'album'
+  };
+}
 
 function requestCatalog(url) {
   return new Promise((resolve, reject) => {
@@ -294,6 +361,8 @@ function updateAuthUI() {
     $('#auth-description').textContent = 'Your records and saved artists are connected to this account.';
     $('#auth-email-display').textContent = currentUser.email || 'Signed in';
     $('#account-username').value = String(currentUser.user_metadata?.username || '');
+    $('#catalog-provider').value = normalizeCatalogProvider(currentUser.user_metadata?.catalog_provider || catalogProvider);
+    syncSearchSelect($('#catalog-provider'));
   } else if (configured) {
     $('#auth-title').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
     $('#auth-description').textContent = authMode === 'signup' ? 'Create an account to keep your shelf and ratings across devices.' : 'Sign in to keep your shelf and ratings with your account.';
@@ -309,6 +378,8 @@ async function loadAccountShelf(user, forceReload = false) {
   const guestRecords = records;
   const guestArtistList = savedArtists;
   currentUser = user;
+  catalogProvider = normalizeCatalogProvider(user.user_metadata?.catalog_provider || loadCatalogProvider());
+  try { localStorage.setItem(CATALOG_PROVIDER_KEY, catalogProvider); } catch {}
   activeStorageKey = `${STORAGE_KEY}:${user.id}`;
   activeArtistStorageKey = `${ARTIST_STORAGE_KEY}:${user.id}`;
   const cachedRecords = loadRecords(activeStorageKey);
@@ -381,6 +452,7 @@ async function handleAuthSession(session) {
   if (!user) {
     accountShelfRequestId += 1;
     currentUser = null;
+    catalogProvider = loadCatalogProvider();
     passwordRecoveryMode = false;
     activeStorageKey = STORAGE_KEY;
     activeArtistStorageKey = ARTIST_STORAGE_KEY;
@@ -493,6 +565,30 @@ async function saveUsername(event) {
     button.disabled = false;
     button.textContent = 'Save username';
   }
+}
+
+async function saveCatalogProvider(event) {
+  const provider = normalizeCatalogProvider(event.target.value);
+  catalogProvider = provider;
+  catalogTokenCache.clear();
+  try { localStorage.setItem(CATALOG_PROVIDER_KEY, provider); } catch {}
+  const status = $('#catalog-provider-message');
+  status.textContent = 'Saving catalog preference…';
+  status.className = 'auth-message';
+  if (!currentUser || !supabaseClient) {
+    status.textContent = 'Catalog preference saved on this device.';
+    status.className = 'auth-message success';
+    return;
+  }
+  const {data, error} = await supabaseClient.auth.updateUser({data: {...(currentUser.user_metadata || {}), catalog_provider: provider}});
+  if (error) {
+    status.textContent = `Could not save preference: ${error.message}`;
+    status.className = 'auth-message error';
+    return;
+  }
+  currentUser = data.user || {...currentUser, user_metadata: {...(currentUser.user_metadata || {}), catalog_provider: provider}};
+  status.textContent = 'Catalog preference saved to your account.';
+  status.className = 'auth-message success';
 }
 
 async function sendPasswordReset() {
@@ -1264,6 +1360,7 @@ function toggleSavedArtist(artist) {
       artistId,
       artistName: artist.artistName,
       primaryGenreName: artist.primaryGenreName || '',
+      catalogProvider: artist.catalogProvider || catalogEntityParts(artistId).provider,
       addedAt: Date.now()
     });
   }
@@ -1521,8 +1618,17 @@ function formatAverage(value) { return value == null ? '—' : value.toFixed(2).
 
 function escapeAttr(value) { return escapeHTML(value).replace(/`/g, '&#96;'); }
 
-async function lookupTracks(collectionId) {
-  const url = `${API}/lookup?id=${encodeURIComponent(collectionId)}&entity=song&limit=200`;
+async function lookupTracks(collectionId, providerHint = 'itunes') {
+  const {provider, id} = catalogEntityParts(collectionId, providerHint);
+  if (provider === 'spotify') {
+    const album = await requestMusicCatalog(provider, `https://api.spotify.com/v1/albums/${encodeURIComponent(id)}?market=US`);
+    return (album.tracks?.items || []).map((track, index) => ({id: catalogEntityId(provider, track.id), name: track.name, artist: track.artists?.map(item => item.name).join(', ') || album.artists?.map(item => item.name).join(', ') || '', rating: null, number: track.track_number || index + 1, originalNumber: track.track_number || index + 1}));
+  }
+  if (provider === 'apple') {
+    const data = await requestMusicCatalog(provider, `https://api.music.apple.com/v1/catalog/us/albums/${encodeURIComponent(id)}/tracks?limit=200`);
+    return (data.data || []).map((track, index) => ({id: catalogEntityId(provider, track.id), name: track.attributes?.name || '', artist: track.attributes?.artistName || '', rating: null, number: track.attributes?.trackNumber || index + 1, originalNumber: track.attributes?.trackNumber || index + 1}));
+  }
+  const url = `${API}/lookup?id=${encodeURIComponent(id)}&entity=song&limit=200`;
   const data = await requestCatalog(url);
   return (data.results || []).filter(item => item.wrapperType === 'track' && item.kind === 'song').map(item => ({id: item.trackId, name: item.trackName, artist: item.artistName, rating: null, number: item.trackNumber || 0, originalNumber: item.trackNumber || 0}));
 }
@@ -1629,16 +1735,38 @@ async function openSharedReleaseFromUrl() {
   }
 }
 
-async function searchAlbums(query, limit = 24) {
+async function searchAlbums(query, limit = 24, provider = catalogProvider) {
+  provider = normalizeCatalogProvider(provider);
+  if (provider === 'spotify') {
+    const params = new URLSearchParams({q: query, type: 'album', limit: String(Math.min(limit, 50)), market: 'US'});
+    const data = await requestMusicCatalog(provider, `https://api.spotify.com/v1/search?${params}`);
+    return (data.albums?.items || []).map(normalizeSpotifyAlbum).filter(item => item.collectionId && item.collectionName);
+  }
+  if (provider === 'apple') {
+    const params = new URLSearchParams({term: query, types: 'albums', limit: String(Math.min(limit, 25))});
+    const data = await requestMusicCatalog(provider, `https://api.music.apple.com/v1/catalog/us/search?${params}`);
+    return (data.results?.albums?.data || []).map(normalizeAppleAlbum).filter(item => item.collectionId && item.collectionName);
+  }
   const params = new URLSearchParams({term: query, entity: 'album', media: 'music', limit: String(limit), country: 'us'});
   const data = await requestCatalog(`${API}/search?${params}`);
-  return (data.results || []).filter(item => item.collectionId && item.collectionName);
+  return (data.results || []).filter(item => item.collectionId && item.collectionName).map(item => ({...item, catalogProvider: 'itunes'}));
 }
 
-async function searchArtists(query) {
+async function searchArtists(query, provider = catalogProvider) {
+  provider = normalizeCatalogProvider(provider);
+  if (provider === 'spotify') {
+    const params = new URLSearchParams({q: query, type: 'artist', limit: '12', market: 'US'});
+    const data = await requestMusicCatalog(provider, `https://api.spotify.com/v1/search?${params}`);
+    return (data.artists?.items || []).map(artist => ({artistId: catalogEntityId(provider, artist.id), artistName: artist.name, primaryGenreName: artist.genres?.[0] || '', catalogProvider: provider}));
+  }
+  if (provider === 'apple') {
+    const params = new URLSearchParams({term: query, types: 'artists', limit: '12'});
+    const data = await requestMusicCatalog(provider, `https://api.music.apple.com/v1/catalog/us/search?${params}`);
+    return (data.results?.artists?.data || []).map(artist => ({artistId: catalogEntityId(provider, artist.id), artistName: artist.attributes?.name || '', primaryGenreName: artist.attributes?.genreNames?.[0] || '', catalogProvider: provider}));
+  }
   const params = new URLSearchParams({term: query, entity: 'musicArtist', media: 'music', limit: '12', country: 'us'});
   const data = await requestCatalog(`${API}/search?${params}`);
-  return (data.results || []).filter(item => item.artistId && item.artistName);
+  return (data.results || []).filter(item => item.artistId && item.artistName).map(item => ({...item, catalogProvider: 'itunes'}));
 }
 
 function suggestionMatchRank(text, query) {
@@ -1959,12 +2087,14 @@ async function addAlbum(collectionId, sourceButton = null) {
 async function buildAlbumRecord(collectionId) {
   const album = searchMatches.find(item => String(item.collectionId) === String(collectionId));
   if (!album) return null;
-  const tracks = await lookupTracks(collectionId);
+  const provider = normalizeCatalogProvider(album.catalogProvider || catalogEntityParts(collectionId).provider);
+  const tracks = await lookupTracks(collectionId, provider);
   return {
     id: album.collectionId,
     title: album.collectionName,
     artist: album.artistName,
     artistId: album.artistId || album.collectionArtistId || null,
+    catalogProvider: provider,
     artwork: artwork(album.artworkUrl100, 600),
     year: album.releaseDate?.slice(0, 4) || '',
     type: releaseType(album),
@@ -2118,6 +2248,8 @@ async function openArtist(artistOrId, returnPage = activePage) {
     ? artistOrId
     : searchArtistMatches.find(item => String(item.artistId) === String(artistOrId));
   if (!artist?.artistId || !artist.artistName) return;
+  const provider = normalizeCatalogProvider(artist.catalogProvider || catalogEntityParts(artist.artistId).provider);
+  artist = {...artist, catalogProvider: provider};
   artistReturnPage = returnPage === 'shelf' ? 'shelf' : 'discover';
   $('#artist-back').textContent = artistReturnPage === 'shelf' ? '← BACK TO RECORD SHELF' : '← BACK TO FIND MUSIC';
   const requestId = ++artistRequestId;
@@ -2137,14 +2269,34 @@ async function openArtist(artistOrId, returnPage = activePage) {
   $('#artist-discography').innerHTML = '';
   window.scrollTo(0, 0);
   try {
-    const params = new URLSearchParams({id: String(artist.artistId), entity: 'album', limit: '200', country: 'us'});
-    const data = await requestCatalog(`${API}/lookup?${params}`);
+    let artistInfo = null;
+    let releases = [];
+    if (provider === 'spotify') {
+      const {id} = catalogEntityParts(artist.artistId, provider);
+      let next = `https://api.spotify.com/v1/artists/${encodeURIComponent(id)}/albums?include_groups=album,single&market=US&limit=50`;
+      while (next && releases.length < 200) {
+        const data = await requestMusicCatalog(provider, next);
+        releases.push(...(data.items || []).map(normalizeSpotifyAlbum));
+        next = data.next;
+      }
+    } else if (provider === 'apple') {
+      const {id} = catalogEntityParts(artist.artistId, provider);
+      let next = `https://api.music.apple.com/v1/catalog/us/artists/${encodeURIComponent(id)}/albums?limit=100`;
+      while (next && releases.length < 200) {
+        const data = await requestMusicCatalog(provider, next);
+        releases.push(...(data.data || []).map(normalizeAppleAlbum));
+        next = data.next ? `https://api.music.apple.com${data.next}` : null;
+      }
+    } else {
+      const params = new URLSearchParams({id: String(artist.artistId), entity: 'album', limit: '200', country: 'us'});
+      const data = await requestCatalog(`${API}/lookup?${params}`);
+      artistInfo = (data.results || []).find(item => item.wrapperType === 'artist');
+      releases = (data.results || []).filter(item => item.collectionId && item.collectionName).map(item => ({...item, catalogProvider: 'itunes'}));
+    }
     if (requestId !== artistRequestId) return;
-    const artistInfo = (data.results || []).find(item => item.wrapperType === 'artist');
-    const releases = (data.results || []).filter(item => item.collectionId && item.collectionName);
     const uniqueReleases = [...new Map(releases.map(item => [item.collectionId, item])).values()]
       .sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || ''));
-    const artistReleases = uniqueReleases.map(release => ({...release, artistId: artist.artistId, artistName: artist.artistName}));
+    const artistReleases = uniqueReleases.map(release => ({...release, artistId: artist.artistId, artistName: artist.artistName, catalogProvider: provider}));
     searchMatches = [...searchMatches.filter(item => !artistReleases.some(release => release.collectionId === item.collectionId)), ...artistReleases];
     $('#artist-page-meta').textContent = [artistInfo?.primaryGenreName || artist.primaryGenreName, `${uniqueReleases.length} releases`].filter(Boolean).join(' · ');
     $('#artist-message').textContent = uniqueReleases.length ? 'DISCOGRAPHY' : 'No releases found for this artist.';
@@ -2164,7 +2316,7 @@ async function openDetailArtist(button) {
   if (!artist?.artistId) {
     button.disabled = true;
     try {
-      const matches = await searchArtists(record.artist);
+      const matches = await searchArtists(record.artist, record.catalogProvider || catalogEntityParts(record.id).provider);
       artist = matches.find(item => normalizeArtistName(item.artistName) === normalizeArtistName(record.artist)) || matches[0];
     } catch {}
     button.disabled = false;
@@ -2348,11 +2500,12 @@ async function discoverRelatedEdition(record) {
   try {
     const baseTitle = normalizeEditionTitle(record.title);
     if (!baseTitle) return;
-    const results = await searchAlbums(`${record.title} ${record.artist}`, 50);
+    const provider = normalizeCatalogProvider(record.catalogProvider || catalogEntityParts(record.id).provider);
+    const results = await searchAlbums(`${record.title} ${record.artist}`, 50, provider);
     if (requestId !== editionLookupRequestId || String(currentRecordId) !== recordId) return;
     const baseSearchTitle = editionSearchTitle(record.title);
     const hasDistinctBaseTitle = normalizeArtistName(baseSearchTitle) !== normalizeArtistName(record.title);
-    const baseResults = baseSearchTitle && hasDistinctBaseTitle ? await searchAlbums(`${baseSearchTitle} ${record.artist}`, 50) : [];
+    const baseResults = baseSearchTitle && hasDistinctBaseTitle ? await searchAlbums(`${baseSearchTitle} ${record.artist}`, 50, provider) : [];
     if (requestId !== editionLookupRequestId || String(currentRecordId) !== recordId) return;
     const allResults = [...new Map([...results, ...baseResults].map(item => [String(item.collectionId), item])).values()];
     const candidates = allResults.filter(item => {
@@ -2366,13 +2519,14 @@ async function discoverRelatedEdition(record) {
     const knownIds = new Set([String(record.id), ...record.relatedEditions.map(edition => String(edition.id))]);
     for (const candidate of candidates) {
       if (knownIds.has(String(candidate.collectionId))) continue;
-      const tracks = await lookupTracks(candidate.collectionId);
+      const tracks = await lookupTracks(candidate.collectionId, provider);
       if (requestId !== editionLookupRequestId || String(currentRecordId) !== recordId) return;
       record.relatedEditions.push({
         id: candidate.collectionId,
         title: candidate.collectionName,
         artist: candidate.artistName,
         artistId: candidate.artistId || candidate.collectionArtistId || record.artistId || null,
+        catalogProvider: provider,
         artwork: artwork(candidate.artworkUrl100, 600),
         year: candidate.releaseDate?.slice(0, 4) || '',
         type: releaseType(candidate),
@@ -2747,6 +2901,7 @@ $('#auth-dialog').addEventListener('click', event => {
 });
 $('#auth-form').addEventListener('submit', submitAuth);
 $('#username-form').addEventListener('submit', saveUsername);
+$('#catalog-provider').addEventListener('change', saveCatalogProvider);
 $('#password-reset-button').addEventListener('click', sendPasswordReset);
 $('#recovery-form').addEventListener('submit', submitPasswordRecovery);
 $('#password-change-form').addEventListener('submit', changePassword);

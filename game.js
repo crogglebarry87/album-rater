@@ -723,6 +723,15 @@ function medianScore(scores) {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+function quartileScores(scores) {
+  if (scores.length < 2) return {q1: null, q3: null};
+  const sorted = [...scores].sort((a, b) => a - b);
+  const midpoint = Math.floor(sorted.length / 2);
+  const lower = sorted.slice(0, midpoint);
+  const upper = sorted.slice(Math.ceil(sorted.length / 2));
+  return {q1: medianScore(lower), q3: medianScore(upper)};
+}
+
 function statsArtists() {
   const artists = new Map();
   const addArtist = (artistId, artistName, genre = '') => {
@@ -916,15 +925,24 @@ function renderStats() {
   }).filter(Boolean);
   const mean = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null;
   const median = medianScore(scores);
+  const quartiles = quartileScores(scores);
   const highest = scores.length ? Math.max(...scores) : null;
+  const lowest = scores.length ? Math.min(...scores) : null;
+  const standardDeviation = mean == null ? null : Math.sqrt(scores.reduce((sum, score) => sum + (score - mean) ** 2, 0) / scores.length);
+  const interquartileRange = quartiles.q1 == null ? null : quartiles.q3 - quartiles.q1;
   const tracksRatedNote = statsSelection.startsWith('release:')
     ? 'of ' + (releases.find(item => String(item.id) === statsSelection.slice(8))?.tracks?.length || 0)
     : '';
   const metrics = [
     statsMetric('Track average', mean == null ? '—' : `${formatAverage(mean)} / 10`),
     statsMetric('Median rating', median == null ? '—' : `${formatAverage(median)} / 10`),
+    statsMetric('Standard deviation', standardDeviation == null ? '—' : `${formatAverage(standardDeviation)} / 10`, 'population spread'),
     statsMetric('Tracks rated', scores.length, tracksRatedNote),
+    statsMetric('Lowest rating', lowest == null ? '—' : `${formatAverage(lowest)} / 10`),
     statsMetric('Highest rating', highest == null ? '—' : `${formatAverage(highest)} / 10`),
+    statsMetric('Score range', lowest == null ? '—' : `${formatAverage(lowest)}–${formatAverage(highest)} / 10`, 'lowest to highest'),
+    statsMetric('Quartiles (Q1 / Q3)', quartiles.q1 == null ? '—' : `${formatAverage(quartiles.q1)} / ${formatAverage(quartiles.q3)}`),
+    statsMetric('Interquartile range', interquartileRange == null ? '—' : `${formatAverage(interquartileRange)} / 10`, 'middle half of ratings'),
     ...(artistScore == null || artistRatingMode === 'songs' ? [] : [statsMetric('Artist score', `${formatAverage(artistScore)} / 10`, 'average of rated release scores')])
   ].join('');
   const releaseChart = releaseList.length ? `<section class="stats-panel"><h3>Release averages</h3><div class="stats-release-list">${releaseList.slice(0, 12).map(record => {

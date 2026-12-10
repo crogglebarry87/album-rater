@@ -450,6 +450,9 @@ $('#dialog-content').addEventListener('change', event => {
   setRating(input.dataset.ratingInput, Math.round(score * 100) / 100);
 });
 $('#dialog-close').addEventListener('click', () => $('#album-dialog').close());
+$('#album-dialog').addEventListener('click', event => {
+  if (event.target === $('#album-dialog')) $('#album-dialog').close();
+});
 $('#album-dialog').addEventListener('close', () => { currentRecordId = null; });
 $('#account-button').addEventListener('click', () => {
   authMessage('');
@@ -457,6 +460,9 @@ $('#account-button').addEventListener('click', () => {
   $('#auth-dialog').showModal();
 });
 $('#auth-close').addEventListener('click', () => $('#auth-dialog').close());
+$('#auth-dialog').addEventListener('click', event => {
+  if (event.target === $('#auth-dialog')) $('#auth-dialog').close();
+});
 $('#auth-form').addEventListener('submit', submitAuth);
 $('#password-toggle').addEventListener('click', () => {
   const password = $('#auth-password');

@@ -65,6 +65,9 @@ let records = loadRecords();
 let savedArtists = loadSavedArtists();
 let activePage = 'shelf';
 let statsSelection = '';
+let statsComparisons = [];
+let statsChartType = 'bar';
+const STATS_MAX_COMPARISONS = 5;
 let activeFilter = 'all';
 let shelfRows = loadShelfRows();
 let activeShelfFilterRowId = null;
@@ -747,68 +750,180 @@ function statsArtists() {
 function statsOptionsMarkup() {
   const artists = statsArtists();
   const releases = [...records].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  const artistOptions = artists.map(artist => `<option value="artist:${escapeAttr(artist.key)}">${escapeHTML(artist.artistName)}</option>`).join('');
-  const releaseOptions = releases.map(record => `<option value="release:${escapeAttr(record.id)}">${escapeHTML(record.title)} — ${escapeHTML(record.artist)} (${escapeHTML(record.type || 'ALBUM')})</option>`).join('');
-  return {artists, releases, markup: `${artistOptions ? `<optgroup label="Artists">${artistOptions}</optgroup>` : ''}${releaseOptions ? `<optgroup label="Releases">${releaseOptions}</optgroup>` : ''}`};
+  const options = [
+    ...artists.map(artist => ({value: 'artist:' + artist.key, label: 'Artist: ' + artist.artistName})),
+    ...releases.map(record => ({value: 'release:' + record.id, label: 'Release: ' + record.title + ' — ' + record.artist + ' (' + (record.type || 'ALBUM') + (record.year ? ', ' + record.year : '') + ')'}))
+  ];
+  const labelCounts = new Map();
+  options.forEach(option => labelCounts.set(option.label, (labelCounts.get(option.label) || 0) + 1));
+  options.forEach(option => {
+    if (labelCounts.get(option.label) > 1) option.label += ' · ' + option.value.split(':').slice(1).join(':');
+  });
+  return {artists, releases, options};
+}
+
+function statsOptionListMarkup(options) {
+  return options.map(option => '<option value="' + escapeAttr(option.label) + '"></option>').join('');
+}
+
+function statsEntityData(selection, artists, releases) {
+  if (!selection) return null;
+  if (selection.startsWith('artist:')) {
+    const artist = artists.find(item => item.key === selection.slice('artist:'.length));
+    if (!artist) return null;
+    const releaseList = records.filter(record => artist.artistId != null && record.artistId != null
+      ? String(record.artistId) === String(artist.artistId)
+      : normalizeArtistName(record.artist) === normalizeArtistName(artist.artistName));
+    const scores = releaseList.flatMap(record => (record.tracks || []).map(track => Number(track.rating)))
+      .filter(score => Number.isFinite(score) && score >= 1 && score <= 10);
+    return {
+      title: artist.artistName,
+      subtitle: releaseList.length + ' release' + (releaseList.length === 1 ? '' : 's') + ' · ' + scores.length + ' rated tracks',
+      scores,
+      releaseList,
+      artistScore: artistScoreInfo(artist).average
+    };
+  }
+  const id = selection.slice('release:'.length);
+  const record = releases.find(item => String(item.id) === id);
+  if (!record) return null;
+  const scores = (record.tracks || []).map(track => Number(track.rating))
+    .filter(score => Number.isFinite(score) && score >= 1 && score <= 10);
+  return {
+    title: record.title,
+    subtitle: record.artist + ' · ' + (record.type || 'Album'),
+    scores,
+    releaseList: [],
+    artistScore: null
+  };
 }
 
 function statsMetric(label, value, note = '') {
   return `<article class="stats-metric"><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong>${note ? `<small>${escapeHTML(note)}</small>` : ''}</article>`;
 }
 
-function ratingDistributionMarkup(scores) {
-  const counts = Array.from({length: 10}, (_, index) => scores.filter(score => Math.round(score) === index + 1).length);
-  const peak = Math.max(1, ...counts);
-  return `<div class="stats-chart" role="img" aria-label="Distribution of ${scores.length} track ratings from 1 to 10">${counts.map((count, index) => `<div class="stats-chart-column"><div class="stats-chart-bar-wrap"><span class="stats-chart-bar" style="height:${count ? Math.max(4, count / peak * 100) : 0}%"></span></div><span class="stats-chart-score">${index + 1}</span><small>${count}</small></div>`).join('')}</div>`;
+function statsRatingCounts(scores) {
+  return Array.from({length: 10}, (_, index) => scores.filter(score => Math.round(score) === index + 1).length);
+}
+
+function donutSegmentPath(start, end) {
+  const point = (radius, angle) => [60 + radius * Math.cos(angle), 60 + radius * Math.sin(angle)];
+  if (end - start >= Math.PI * 2 - 0.001) end = start + Math.PI * 2 - 0.001;
+  const outerStart = point(50, start);
+  const outerEnd = point(50, end);
+  const innerEnd = point(28, end);
+  const innerStart = point(28, start);
+  const largeArc = end - start > Math.PI ? 1 : 0;
+  return 'M' + outerStart.join(' ') + ' A50 50 0 ' + largeArc + ' 1 ' + outerEnd.join(' ') +
+    ' L' + innerEnd.join(' ') + ' A28 28 0 ' + largeArc + ' 0 ' + innerStart.join(' ') + ' Z';
+}
+
+function statsChartLegendMarkup(series) {
+  return '<div class="stats-chart-legend">' + series.map((entry, index) =>
+    '<span><i class="stats-series-' + (index % 6) + '"></i>' + escapeHTML(entry.label) + '</span>'
+  ).join('') + '</div>';
+}
+
+function ratingDistributionMarkup(series, chartType) {
+  const counts = series.map(entry => statsRatingCounts(entry.scores));
+  const peak = Math.max(1, ...counts.flat());
+  const labels = '<div class="stats-chart-axis">' + Array.from({length: 10}, (_, index) => '<span>' + (index + 1) + '</span>').join('') + '</div>';
+  if (chartType === 'donut') {
+    const donuts = series.map((entry, seriesIndex) => {
+      const total = counts[seriesIndex].reduce((sum, count) => sum + count, 0);
+      let angle = -Math.PI / 2;
+      const slices = counts[seriesIndex].map((count, index) => {
+        if (!count || !total) return '';
+        const end = angle + count / total * Math.PI * 2;
+        const path = '<path class="stats-rating-' + index + '" d="' + donutSegmentPath(angle, end) + '"></path>';
+        angle = end;
+        return path;
+      }).join('');
+      return '<article class="stats-donut-card"><h4>' + escapeHTML(entry.label) + '</h4><svg viewBox="0 0 120 120" role="img" aria-label="' +
+        escapeAttr('Rating distribution for ' + entry.label) + '">' +
+        (total ? slices : '<circle class="stats-donut-empty" cx="60" cy="60" r="39"></circle>') +
+        '</svg><p>' + total + ' rated tracks</p></article>';
+    }).join('');
+    const ratingLegend = '<div class="stats-rating-legend">' + Array.from({length: 10}, (_, index) =>
+      '<span><i class="stats-rating-' + index + '"></i>' + (index + 1) + '</span>'
+    ).join('') + '</div>';
+    return '<div class="stats-donut-grid">' + donuts + '</div>' + ratingLegend;
+  }
+
+  const gridLines = [0, 1, 2, 3].map(step => {
+    const y = 145 - step * 40;
+    return '<line class="stats-chart-gridline" x1="30" y1="' + y + '" x2="970" y2="' + y + '"></line>';
+  }).join('');
+  let marks = '';
+  if (chartType === 'line') {
+    marks = series.map((entry, seriesIndex) => {
+      const points = counts[seriesIndex].map((count, index) => (50 + index * 100) + ',' + (145 - count / peak * 120)).join(' ');
+      const dots = counts[seriesIndex].map((count, index) =>
+        '<circle class="stats-series-' + (seriesIndex % 6) + '" cx="' + (50 + index * 100) + '" cy="' + (145 - count / peak * 120) + '" r="3"></circle>'
+      ).join('');
+      return '<polyline class="stats-chart-line stats-series-' + (seriesIndex % 6) + '" points="' + points + '"></polyline>' + dots;
+    }).join('');
+  } else {
+    const groupWidth = 78;
+    marks = counts.map((seriesCounts, seriesIndex) => {
+      const barWidth = Math.min(20, groupWidth / Math.max(1, counts.length));
+      return seriesCounts.map((count, index) => {
+        const height = count ? Math.max(2, count / peak * 120) : 0;
+        const x = 50 + index * 100 - groupWidth / 2 + seriesIndex * barWidth + (groupWidth - barWidth * counts.length) / 2;
+        return count ? '<rect class="stats-chart-rect stats-series-' + (seriesIndex % 6) + '" x="' + x + '" y="' + (145 - height) + '" width="' + Math.max(2, barWidth - 2) + '" height="' + height + '" rx="2"></rect>' : '';
+      }).join('');
+    }).join('');
+  }
+  const accessibleLabel = series.map(entry => entry.label + ': ' + entry.scores.length + ' ratings').join('; ');
+  return '<svg class="stats-chart stats-chart-' + chartType + '" viewBox="0 0 1000 160" role="img" aria-label="' + escapeAttr(accessibleLabel) + '">' +
+    gridLines + marks + '</svg>' + labels + statsChartLegendMarkup(series);
 }
 
 function renderStats() {
-  const select = $('#stats-entity-select');
-  if (!select) return;
-  const {artists, releases, markup} = statsOptionsMarkup();
-  const current = statsSelection || select.value;
-  select.innerHTML = markup || '';
-  select.disabled = !markup;
-  const valid = [...select.options].some(option => option.value === current);
-  statsSelection = valid ? current : select.options[0]?.value || '';
-  if (statsSelection) select.value = statsSelection;
+  const entityInput = $('#stats-entity-search');
+  if (!entityInput) return;
+  const {artists, releases, options} = statsOptionsMarkup();
+  if (!options.some(option => option.value === statsSelection)) statsSelection = options[0]?.value || '';
+  entityInput.disabled = !options.length;
+  entityInput.value = options.find(option => option.value === statsSelection)?.label || '';
+  $('#stats-entity-options').innerHTML = statsOptionListMarkup(options);
+  statsComparisons = statsComparisons.filter(value => value !== statsSelection && options.some(option => option.value === value));
+  const comparisonOptions = statsComparisons.length < STATS_MAX_COMPARISONS
+    ? options.filter(option => option.value !== statsSelection && !statsComparisons.includes(option.value))
+    : [];
+  $('#stats-compare-search').disabled = !comparisonOptions.length;
+  $('#stats-compare-search').placeholder = statsComparisons.length >= STATS_MAX_COMPARISONS ? 'Remove one to compare more' : 'Search to add a comparison';
+  $('#stats-compare-options').innerHTML = statsOptionListMarkup(comparisonOptions);
+  $('#stats-compare-search').value = '';
+  $('#stats-comparisons').innerHTML = statsComparisons.map(value => {
+    const option = options.find(item => item.value === value);
+    return option ? '<button class="stats-comparison-chip" type="button" data-remove-stats-comparison="' +
+      escapeAttr(value) + '" aria-label="Remove comparison ' + escapeAttr(option.label) + '">' + escapeHTML(option.label) + ' <span aria-hidden="true">×</span></button>' : '';
+  }).join('');
+  $('#stats-chart-type').value = statsChartType;
   const content = $('#stats-content');
   if (!statsSelection) {
     content.innerHTML = '<div class="stats-empty">Add a release or save an artist to start exploring your rating stats.</div>';
     return;
   }
-  let title = '';
-  let subtitle = '';
-  let scores = [];
-  let releaseList = [];
-  let artistScore = null;
-  if (statsSelection.startsWith('artist:')) {
-    const key = statsSelection.slice('artist:'.length);
-    const artist = artists.find(item => item.key === key);
-    if (!artist) return;
-    title = artist.artistName;
-    releaseList = records.filter(record => artist.artistId != null && record.artistId != null
-      ? String(record.artistId) === String(artist.artistId)
-      : normalizeArtistName(record.artist) === normalizeArtistName(artist.artistName));
-    scores = releaseList.flatMap(record => (record.tracks || []).map(track => Number(track.rating)))
-      .filter(score => Number.isFinite(score) && score >= 1 && score <= 10);
-    artistScore = artistScoreInfo(artist).average;
-    subtitle = `${releaseList.length} release${releaseList.length === 1 ? '' : 's'} · ${scores.length} rated tracks`;
-  } else {
-    const id = statsSelection.slice('release:'.length);
-    const record = releases.find(item => String(item.id) === id);
-    if (!record) return;
-    title = record.title;
-    subtitle = `${record.artist} · ${record.type || 'Album'}`;
-    scores = (record.tracks || []).map(track => Number(track.rating)).filter(score => Number.isFinite(score) && score >= 1 && score <= 10);
-  }
+  const primary = statsEntityData(statsSelection, artists, releases);
+  if (!primary) return;
+  const {title, subtitle, scores, releaseList, artistScore} = primary;
+  const comparisonSeries = statsComparisons.map(value => {
+    const entity = statsEntityData(value, artists, releases);
+    const option = options.find(item => item.value === value);
+    return entity && option ? {label: option.label, scores: entity.scores} : null;
+  }).filter(Boolean);
   const mean = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null;
   const median = medianScore(scores);
   const highest = scores.length ? Math.max(...scores) : null;
+  const tracksRatedNote = statsSelection.startsWith('release:')
+    ? 'of ' + (releases.find(item => String(item.id) === statsSelection.slice(8))?.tracks?.length || 0)
+    : '';
   const metrics = [
     statsMetric('Track average', mean == null ? '—' : `${formatAverage(mean)} / 10`),
     statsMetric('Median rating', median == null ? '—' : `${formatAverage(median)} / 10`),
-    statsMetric('Tracks rated', scores.length, statsSelection.startsWith('release:') ? `of ${releases.find(item => String(item.id) === statsSelection.slice(8))?.tracks?.length || 0}` : ''),
+    statsMetric('Tracks rated', scores.length, tracksRatedNote),
     statsMetric('Highest rating', highest == null ? '—' : `${formatAverage(highest)} / 10`),
     ...(artistScore == null || artistRatingMode === 'songs' ? [] : [statsMetric('Artist score', `${formatAverage(artistScore)} / 10`, 'average of rated release scores')])
   ].join('');
@@ -817,7 +932,8 @@ function renderStats() {
     const width = average == null ? 0 : average * 10;
     return `<div class="stats-release-row"><span class="stats-release-name" title="${escapeAttr(record.title)}">${escapeHTML(record.title)}</span><div class="stats-release-track"><span style="width:${width}%"></span></div><strong>${average == null ? '—' : formatAverage(average)}</strong></div>`;
   }).join('')}</div></section>` : '';
-  content.innerHTML = `<div class="stats-title-row"><div><h2>${escapeHTML(title)}</h2><p>${escapeHTML(subtitle)}</p></div></div><div class="stats-metrics">${metrics}</div><section class="stats-panel"><h3>Track rating distribution</h3><p class="stats-panel-note">Songs per rounded whole-number score</p>${ratingDistributionMarkup(scores)}</section>${releaseChart}`;
+  const chartSeries = [{label: options.find(option => option.value === statsSelection)?.label || title, scores}, ...comparisonSeries];
+  content.innerHTML = `<div class="stats-title-row"><div><h2>${escapeHTML(title)}</h2><p>${escapeHTML(subtitle)}</p></div></div><div class="stats-metrics">${metrics}</div><section class="stats-panel"><h3>Track rating distribution</h3><p class="stats-panel-note">Songs per rounded whole-number score</p>${ratingDistributionMarkup(chartSeries, statsChartType)}</section>${releaseChart}`;
 }
 
 function artistScoreLabel(info) {
@@ -2039,8 +2155,32 @@ $('#filter-select').addEventListener('change', event => {
   activeFilter = event.target.value;
   renderLibrary();
 });
-$('#stats-entity-select').addEventListener('change', event => {
-  statsSelection = event.target.value;
+$('#stats-entity-search').addEventListener('change', event => {
+  const {options} = statsOptionsMarkup();
+  const selected = options.find(option => option.label === event.target.value);
+  if (!selected) { renderStats(); return; }
+  statsSelection = selected.value;
+  renderStats();
+});
+$('#stats-entity-search').addEventListener('focus', event => event.target.select());
+$('#stats-compare-search').addEventListener('change', event => {
+  const {options} = statsOptionsMarkup();
+  const selected = options.find(option => option.label === event.target.value);
+  if (!selected || selected.value === statsSelection || statsComparisons.includes(selected.value) || statsComparisons.length >= STATS_MAX_COMPARISONS) {
+    event.target.value = '';
+    return;
+  }
+  statsComparisons.push(selected.value);
+  renderStats();
+});
+$('#stats-comparisons').addEventListener('click', event => {
+  const button = event.target.closest('[data-remove-stats-comparison]');
+  if (!button) return;
+  statsComparisons = statsComparisons.filter(value => value !== button.dataset.removeStatsComparison);
+  renderStats();
+});
+$('#stats-chart-type').addEventListener('change', event => {
+  statsChartType = ['bar', 'line', 'donut'].includes(event.target.value) ? event.target.value : 'bar';
   renderStats();
 });
 $('#add-shelf-row-toggle').addEventListener('click', () => {

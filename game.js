@@ -756,8 +756,33 @@ function onSearch(event) {
   performSearch(query, requestId);
 }
 
+async function openSearchSuggestion(suggestion) {
+  if (!suggestion) return;
+  hideSearchSuggestions();
+  if (suggestion.kind === 'artist') {
+    openArtist(suggestion.item);
+    return;
+  }
+  setPage('discover');
+  const album = suggestion.item;
+  if (!searchMatches.some(item => String(item.collectionId) === String(album.collectionId))) {
+    searchMatches = [album, ...searchMatches];
+  }
+  const savedRecord = records.find(record => String(record.id) === String(album.collectionId));
+  if (savedRecord) {
+    openRecord(savedRecord.id);
+    return;
+  }
+  const record = await addAlbum(album.collectionId);
+  if (record) openRecord(record.id);
+}
+
+function visibleSuggestions() {
+  return orderSuggestions(liveSuggestions).slice(0, 8);
+}
+
 async function addAlbum(collectionId, sourceButton = null) {
-  if (records.some(record => String(record.id) === String(collectionId))) return;
+  if (records.some(record => String(record.id) === String(collectionId))) return records.find(record => String(record.id) === String(collectionId));
   const album = searchMatches.find(item => String(item.collectionId) === String(collectionId));
   if (!album) return;
   const button = sourceButton || $(`[data-add="${collectionId}"]`);
@@ -780,6 +805,7 @@ async function addAlbum(collectionId, sourceButton = null) {
     showMessage(`Added “${record.title}” to your shelf.`);
     const resultButton = sourceButton || $(`[data-add="${collectionId}"]`);
     if (resultButton) { resultButton.disabled = true; resultButton.textContent = 'On shelf'; }
+    return record;
   } catch (error) {
     if (button) { button.disabled = false; button.textContent = '+ Add'; }
     const message = `Couldn't load this record's tracks. ${error.message}`;
@@ -947,10 +973,10 @@ $('#search-input').addEventListener('keydown', event => {
     setActiveSuggestion(activeSuggestionIndex + 1);
   } else if (event.key === 'ArrowUp' && liveSuggestions.length) {
     event.preventDefault();
-    setActiveSuggestion(activeSuggestionIndex < 0 ? liveSuggestions.length - 1 : activeSuggestionIndex - 1);
+    setActiveSuggestion(activeSuggestionIndex < 0 ? visibleSuggestions().length - 1 : activeSuggestionIndex - 1);
   } else if (event.key === 'Enter' && activeSuggestionIndex >= 0) {
-    const suggestion = liveSuggestions[activeSuggestionIndex];
-    if (suggestion) $('#search-input').value = suggestion.searchTerm;
+    event.preventDefault();
+    openSearchSuggestion(visibleSuggestions()[activeSuggestionIndex]);
   } else if (event.key === 'Escape') {
     event.preventDefault();
     hideSearchSuggestions();
@@ -959,9 +985,7 @@ $('#search-input').addEventListener('keydown', event => {
 $('#search-suggestions').addEventListener('click', event => {
   const option = event.target.closest('[data-suggestion-index]');
   if (!option) return;
-  $('#search-input').value = option.dataset.searchTerm;
-  hideSearchSuggestions();
-  $('#search-input').focus();
+  openSearchSuggestion(visibleSuggestions()[Number(option.dataset.suggestionIndex)]);
 });
 document.addEventListener('pointerdown', event => {
   if (!$('#search-suggestions').hidden && !$('#search-form').contains(event.target)) hideSearchSuggestions();

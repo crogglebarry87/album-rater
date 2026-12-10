@@ -4,7 +4,8 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 
 ## Features
 
-- See popular album and artist suggestions as you type; press Enter to open the full matching results page.
+- See popular album and artist suggestions as you type; press Enter to open the full matching results page, or select a suggestion to open that artist or record.
+- Choosing an artist suggestion opens their discography. Choosing a record opens its track ratings, adding it to your shelf first if needed.
 - Sort live suggestions and full artist and album results by relevance or approximate popularity using the catalog's ranking.
 - Click anywhere in the search field area to focus the typing box.
 - Keep the rounded search bar aligned in the sticky header while switching between the shelf, search page, and artist page.

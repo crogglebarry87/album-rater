@@ -1580,6 +1580,19 @@ function shelfSongMarkup(item) {
   return `<button class="shelf-song-card" type="button" data-open-song-record="${escapeAttr(item.record.id)}" data-shelf-item-id="${escapeAttr(item.key)}"><strong>${escapeHTML(item.track.name)}</strong><span>${escapeHTML(item.record.artist)} · ${escapeHTML(item.record.title)}</span><small>${escapeHTML(rating)}</small></button>`;
 }
 
+function shelfSongReleaseMarkup(group) {
+  const record = group.record;
+  const cover = record.artwork
+    ? `<img src="${escapeAttr(artwork(record.artwork, 300))}" alt="${escapeAttr(record.title)} cover" loading="lazy">`
+    : `<span class="shelf-song-cover-fallback" aria-hidden="true">${escapeHTML([...record.title][0] || 'A')}</span>`;
+  const tracks = group.items.map(item => {
+    const rating = item.track.rating == null ? '—' : formatAverage(Number(item.track.rating));
+    const number = item.track.originalNumber ?? item.track.number;
+    return `<button class="shelf-song-track" type="button" data-open-song-record="${escapeAttr(record.id)}" data-shelf-item-id="${escapeAttr(item.key)}" aria-label="Open ${escapeAttr(item.track.name)} from ${escapeAttr(record.title)}"><span class="shelf-song-track-number">${number == null ? '·' : String(number).padStart(2, '0')}</span><strong>${escapeHTML(item.track.name)}</strong><small>${escapeHTML(rating)}</small></button>`;
+  }).join('');
+  return `<article class="shelf-song-release"><button class="shelf-song-release-cover" type="button" data-open="${escapeAttr(record.id)}" aria-label="Open ${escapeAttr(record.title)} by ${escapeAttr(record.artist)}">${cover}</button><div class="shelf-song-release-content"><div class="shelf-song-release-heading"><div><strong>${escapeHTML(record.title)}</strong><span>${escapeHTML(record.artist)}</span></div><small>${group.items.length} SONG${group.items.length === 1 ? '' : 'S'}</small></div><div class="shelf-song-track-list">${tracks}</div></div></article>`;
+}
+
 function recordsForShelfRow(row) {
   return records.filter(record => row.type === 'all' || row.type === 'songs' || row.type === 'custom' || String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
 }
@@ -1616,7 +1629,7 @@ function shelfRowMarkup(row, visibleRecords) {
   const itemTitle = item => row.type === 'custom' ? item.kind === 'artist' ? item.artist.artistName : item.kind === 'song' ? item.track.name : item.record.title : row.type === 'artists' ? item.artistName : row.type === 'songs' ? item.track.name : item.title;
   const itemArtist = item => row.type === 'custom' ? item.kind === 'artist' ? item.artist.artistName : item.kind === 'song' ? item.record.artist : item.record.artist : row.type === 'songs' ? item.record.artist : item.artist;
   const itemAddedAt = item => row.type === 'custom' ? item.kind === 'artist' ? item.artist.addedAt || 0 : item.record.addedAt || 0 : row.type === 'songs' ? item.record.addedAt || 0 : item.addedAt || 0;
-  const itemScore = item => row.type === 'custom' ? item.kind === 'artist' ? artistScoreInfo(item.artist).average : item.kind === 'song' ? Number(item.track.rating) : scoreInfo(item.record).average : row.type === 'artists' ? artistScoreInfo(item).average : row.type === 'songs' ? Number(item.track.rating) : scoreInfo(item).average;
+  const itemScore = item => row.type === 'custom' ? item.kind === 'artist' ? artistScoreInfo(item.artist).average : item.kind === 'song' ? item.track.rating == null ? null : Number(item.track.rating) : scoreInfo(item.record).average : row.type === 'artists' ? artistScoreInfo(item).average : row.type === 'songs' ? item.track.rating == null ? null : Number(item.track.rating) : scoreInfo(item).average;
   items = [...items].sort((a, b) => {
     if (row.sortBy === 'custom') {
       const order = row.customOrder || [];
@@ -1633,11 +1646,29 @@ function shelfRowMarkup(row, visibleRecords) {
     }
     if (row.sortBy === 'title') return itemTitle(a).localeCompare(itemTitle(b));
     if (row.sortBy === 'artist') return itemArtist(a).localeCompare(itemArtist(b));
-    if (row.sortBy === 'rating') return (itemScore(b) ?? -1) - (itemScore(a) ?? -1);
+    if (row.sortBy === 'rating') {
+      const scoreA = itemScore(a);
+      const scoreB = itemScore(b);
+      return (Number.isFinite(scoreB) ? scoreB : -1) - (Number.isFinite(scoreA) ? scoreA : -1);
+    }
     return itemAddedAt(b) - itemAddedAt(a);
   });
+  const songGroups = [];
+  if (row.type === 'songs') {
+    const groupsByRelease = new Map();
+    for (const item of items) {
+      const releaseId = String(item.record.id);
+      let group = groupsByRelease.get(releaseId);
+      if (!group) {
+        group = {record: item.record, items: []};
+        groupsByRelease.set(releaseId, group);
+        songGroups.push(group);
+      }
+      group.items.push(item);
+    }
+  }
   const cards = row.type === 'artists' ? items.map(artist => savedArtistMarkup(artist)).join('')
-    : row.type === 'songs' ? items.map(shelfSongMarkup).join('')
+    : row.type === 'songs' ? songGroups.map(shelfSongReleaseMarkup).join('')
       : row.type === 'custom' ? items.map(item => item.kind === 'artist' ? savedArtistMarkup(item.artist, item.key) : item.kind === 'song' ? shelfSongMarkup(item) : recordMarkup(item.record, item.key)).join('')
         : items.map(record => recordMarkup(record)).join('');
   const emptyText = row.type === 'all' ? '' : `<div class="shelf-row-empty">${escapeHTML(definition.empty)}</div>`;
@@ -3220,11 +3251,12 @@ $('#shelf-rows').addEventListener('keydown', event => {
   const customItem = event.target.closest('[data-shelf-item-id]');
   const customSection = customItem?.closest('[data-shelf-row]');
   const customRow = customSection && shelfRows.find(row => row.id === customSection.dataset.shelfRow);
-  if (customItem && customRow?.sortBy === 'custom' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+  const customSortKeys = customRow?.type === 'songs' ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+  if (customItem && customRow?.sortBy === 'custom' && customSortKeys.includes(event.key)) {
     event.preventDefault();
     const visibleOrder = visibleShelfItemIds(customSection);
     const index = visibleOrder.indexOf(customItem.dataset.shelfItemId);
-    const nextIndex = index + (event.key === 'ArrowLeft' ? -1 : 1);
+    const nextIndex = index + (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1);
     if (index >= 0 && nextIndex >= 0 && nextIndex < visibleOrder.length) {
       [visibleOrder[index], visibleOrder[nextIndex]] = [visibleOrder[nextIndex], visibleOrder[index]];
       customRow.customOrder = mergeVisibleShelfOrder(customRow, visibleOrder);
@@ -3272,6 +3304,14 @@ document.addEventListener('pointermove', event => {
     const targetItem = target?.closest('[data-shelf-item-id]');
     if (!targetItem) {
       const cards = drag.section.querySelector('.shelf-row-cards');
+      const row = shelfRows.find(entry => entry.id === drag.rowId);
+      const songList = row?.type === 'songs' && target?.closest('.shelf-song-release')?.querySelector('.shelf-song-track-list');
+      if (songList) {
+        const targetTracks = [...songList.querySelectorAll('[data-shelf-item-id]')];
+        const before = targetTracks.find(item => event.clientY < item.getBoundingClientRect().top + item.getBoundingClientRect().height / 2);
+        songList.insertBefore(drag.element, before || null);
+        return;
+      }
       const firstItem = cards?.querySelector('[data-shelf-item-id]:first-child');
       const lastItem = cards?.querySelector('[data-shelf-item-id]:last-child');
       if (cards && firstItem && lastItem && cards.contains(target)) {
@@ -3282,7 +3322,11 @@ document.addEventListener('pointermove', event => {
     }
     if (targetItem === drag.element || !drag.section.contains(targetItem)) return;
     const bounds = targetItem.getBoundingClientRect();
-    targetItem.parentElement.insertBefore(drag.element, event.clientX > bounds.left + bounds.width / 2 ? targetItem.nextElementSibling : targetItem);
+    const row = shelfRows.find(entry => entry.id === drag.rowId);
+    const afterTarget = row?.type === 'songs'
+      ? event.clientY > bounds.top + bounds.height / 2
+      : event.clientX > bounds.left + bounds.width / 2;
+    targetItem.parentElement.insertBefore(drag.element, afterTarget ? targetItem.nextElementSibling : targetItem);
   }
 }, {passive: false});
 document.addEventListener('pointerup', event => {

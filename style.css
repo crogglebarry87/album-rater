@@ -427,7 +427,24 @@ html[data-accent][data-theme="dark"] .album-dialog{color:var(--ink)}
 .shelf-row-cards{display:flex;gap:15px;min-width:0;overflow-x:auto;padding:2px 1px 11px;scroll-snap-type:x proximity;scrollbar-color:var(--line) transparent;scrollbar-width:thin}
 .shelf-row-cards .album-card{flex:0 0 178px;width:178px;scroll-snap-align:start}
 .shelf-row-cards.artist-row-cards .saved-artist-card{flex:0 0 248px;width:248px;scroll-snap-align:start}
-.shelf-row-cards.song-row-cards .shelf-song-card{flex:0 0 220px;width:220px;scroll-snap-align:start}
+.shelf-row-cards.song-row-cards .shelf-song-release{display:flex;flex:0 0 490px;width:490px;height:218px;min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:5px;background:var(--white);scroll-snap-align:start}
+.shelf-song-release-cover{display:grid;place-items:center;flex:0 0 176px;width:176px;height:100%;padding:0;overflow:hidden;border:0;border-right:1px solid var(--line);background:var(--surface-art);color:var(--green-dark);cursor:pointer}
+.shelf-song-release-cover img{display:block;width:100%;height:100%;min-height:218px;object-fit:cover}
+.shelf-song-cover-fallback{font:italic 52px var(--serif);text-transform:uppercase}
+.shelf-song-release-content{display:flex;flex:1;flex-direction:column;min-width:0}
+.shelf-song-release-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:53px;padding:9px 11px;border-bottom:1px solid var(--line)}
+.shelf-song-release-heading>div{display:grid;gap:3px;min-width:0}
+.shelf-song-release-heading strong,.shelf-song-release-heading span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelf-song-release-heading strong{font:500 13px var(--serif)}
+.shelf-song-release-heading span{color:var(--muted);font:10px var(--sans)}
+.shelf-song-release-heading>small{flex:none;color:var(--muted);font:8px var(--mono);letter-spacing:.04em}
+.shelf-song-track-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--line) transparent;scrollbar-width:thin}
+.shelf-song-track{display:grid;width:100%;grid-template-columns:26px minmax(0,1fr) 36px;align-items:center;gap:6px;min-height:33px;padding:5px 10px;border:0;border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent);background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.shelf-song-track:last-child{border-bottom:0}
+.shelf-song-track:hover{background:var(--surface-hover)}
+.shelf-song-track-number{color:var(--muted);font:9px var(--mono)}
+.shelf-song-track strong{overflow:hidden;font:11px var(--sans);text-overflow:ellipsis;white-space:nowrap}
+.shelf-song-track small{color:var(--green-dark);font:9px var(--mono);text-align:right}
 .shelf-row-cards.custom-row-cards .saved-artist-card{flex:0 0 248px;width:248px;scroll-snap-align:start}
 .shelf-row-cards.custom-row-cards .shelf-song-card{flex:0 0 220px;width:220px;scroll-snap-align:start}
 .shelf-song-card{display:flex;min-height:105px;flex-direction:column;align-items:flex-start;gap:7px;padding:13px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);text-align:left;cursor:pointer;scroll-snap-align:start}
@@ -444,7 +461,8 @@ html[data-accent][data-theme="dark"] .album-dialog{color:var(--ink)}
 .add-shelf-row-heading{padding:7px 8px;color:var(--muted);font:10px var(--mono);letter-spacing:.08em}
 .add-shelf-row-menu button{width:100%;padding:8px;border:0;border-radius:3px;background:transparent;color:var(--ink);font:11px var(--sans);text-align:left;cursor:pointer}
 .add-shelf-row-menu button:hover{background:var(--surface-hover);color:var(--green-dark)}
-@media(max-width:720px){.shelf-row-cards{gap:11px}.shelf-row-cards .album-card{flex-basis:145px;width:145px}.shelf-row-cards.artist-row-cards .saved-artist-card,.shelf-row-cards.custom-row-cards .saved-artist-card{flex-basis:225px;width:225px}.shelf-row-cards.song-row-cards .shelf-song-card,.shelf-row-cards.custom-row-cards .shelf-song-card{flex-basis:195px;width:195px}.shelf-controls{flex-wrap:wrap;justify-content:flex-start!important}.add-shelf-row-menu{right:0}}
+@media(max-width:720px){.shelf-row-cards{gap:11px}.shelf-row-cards .album-card{flex-basis:145px;width:145px}.shelf-row-cards.artist-row-cards .saved-artist-card,.shelf-row-cards.custom-row-cards .saved-artist-card{flex-basis:225px;width:225px}.shelf-row-cards.song-row-cards .shelf-song-release{flex-basis:390px;width:390px;height:195px}.shelf-row-cards.song-row-cards .shelf-song-release-cover,.shelf-row-cards.song-row-cards .shelf-song-release-cover img{flex-basis:132px;width:132px;min-height:195px}.shelf-row-cards.custom-row-cards .shelf-song-card{flex-basis:195px;width:195px}.shelf-controls{flex-wrap:wrap;justify-content:flex-start!important}.add-shelf-row-menu{right:0}}
+@media(max-width:420px){.shelf-row-cards.song-row-cards .shelf-song-release{flex-basis:330px;width:330px;height:185px}.shelf-row-cards.song-row-cards .shelf-song-release-cover,.shelf-row-cards.song-row-cards .shelf-song-release-cover img{flex-basis:108px;width:108px;min-height:185px}.shelf-song-release-heading{padding:8px}.shelf-song-track{grid-template-columns:20px minmax(0,1fr) 30px;gap:4px;padding:4px 7px}.shelf-song-track strong{font-size:10px}}
 @media(max-width:520px){.shelf-row-heading{align-items:flex-start;gap:8px;flex-wrap:wrap}.shelf-row-actions{width:100%;justify-content:flex-start;flex-wrap:wrap}.shelf-row-sort select{max-width:155px}.shelf-filter-options{grid-template-columns:1fr}.shelf-row-filter-card{padding:25px 20px 20px}}
 .rating-badge{background:color-mix(in srgb,var(--green) 16%,var(--paper));color:var(--green-dark)}
 html[data-accent] .library-heading h2 span{background:color-mix(in srgb,var(--green) 16%,var(--paper));color:var(--green-dark)}
@@ -459,7 +477,7 @@ body,.sidebar{transition:background-color .28s ease}
 .edition-toggle-button{padding:6px 10px;border:0;border-radius:3px;background:transparent;color:var(--muted);font:10px var(--sans);cursor:pointer}
 .edition-toggle-button[aria-pressed="true"]{background:var(--green-dark);color:var(--paper)}
 .edition-toggle-status{margin:0 0 12px;color:var(--muted);font:10px var(--sans)}
-.shelf-row[data-sort-by="custom"] .shelf-row-cards .album-card,.shelf-row[data-sort-by="custom"] .shelf-row-cards .saved-artist-card,.shelf-row[data-sort-by="custom"] .shelf-row-cards .shelf-song-card{cursor:grab;touch-action:none}
+.shelf-row[data-sort-by="custom"] .shelf-row-cards .album-card,.shelf-row[data-sort-by="custom"] .shelf-row-cards .saved-artist-card,.shelf-row[data-sort-by="custom"] .shelf-row-cards .shelf-song-card,.shelf-row[data-sort-by="custom"] .shelf-row-cards .shelf-song-track{cursor:grab;touch-action:none}
 .shelf-row-cards .is-dragging{opacity:.38;cursor:grabbing!important}
 body.is-shelf-dragging{user-select:none}
 .stats-section{padding:34px 0 50px}

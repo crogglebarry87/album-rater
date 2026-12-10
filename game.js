@@ -1398,7 +1398,6 @@ function finishShelfPointerDrag(cancelled = false) {
   drag.element.classList.remove('is-dragging');
   drag.element.style.pointerEvents = '';
   document.body.classList.remove('is-shelf-dragging');
-  if (drag.captureElement.hasPointerCapture(drag.pointerId)) drag.captureElement.releasePointerCapture(drag.pointerId);
   if (cancelled && drag.dragging) {
     renderLibrary();
     return;
@@ -2775,12 +2774,10 @@ $('#shelf-rows').addEventListener('pointerdown', event => {
   const kind = handle ? 'row' : 'item';
   if (kind === 'item' && row?.sortBy !== 'custom') return;
   const element = kind === 'row' ? section : item;
-  const captureElement = kind === 'row' ? handle : item;
-  shelfPointerDrag = {kind, rowId: row.id, section, element, captureElement, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, dragging: false};
-  captureElement.setPointerCapture(event.pointerId);
+  shelfPointerDrag = {kind, rowId: row.id, section, element, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, dragging: false};
   if (kind === 'row') event.preventDefault();
 });
-$('#shelf-rows').addEventListener('pointermove', event => {
+document.addEventListener('pointermove', event => {
   const drag = shelfPointerDrag;
   if (!drag || event.pointerId !== drag.pointerId) return;
   if (!drag.dragging) {
@@ -2813,11 +2810,11 @@ $('#shelf-rows').addEventListener('pointermove', event => {
     const bounds = targetItem.getBoundingClientRect();
     targetItem.parentElement.insertBefore(drag.element, event.clientX > bounds.left + bounds.width / 2 ? targetItem.nextElementSibling : targetItem);
   }
-});
-$('#shelf-rows').addEventListener('pointerup', event => {
+}, {passive: false});
+document.addEventListener('pointerup', event => {
   if (shelfPointerDrag?.pointerId === event.pointerId) finishShelfPointerDrag();
 });
-$('#shelf-rows').addEventListener('pointercancel', event => {
+document.addEventListener('pointercancel', event => {
   if (shelfPointerDrag?.pointerId === event.pointerId) finishShelfPointerDrag(true);
 });
 $('#dialog-content').addEventListener('click', event => {

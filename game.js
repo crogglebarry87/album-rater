@@ -2534,28 +2534,21 @@ function matchupGlickoUpdate(player, opponent, result) {
   return {rating: nextRating, ratingDeviation: ratingDeviation * MATCHUP_GLICKO_SCALE, volatility};
 }
 
-function matchupRatingChanges(songs, choice) {
+function matchupOutcome(songs, choice) {
   const winner = songs[choice];
   const loser = songs[choice === 0 ? 1 : 0];
   const winnerUpdate = matchupGlickoUpdate(winner, loser, 1);
   const loserUpdate = matchupGlickoUpdate(loser, winner, 0);
-  const roundChange = value => Math.round(Math.max(0, value) * 100) / 100;
+  const roundRating = value => Math.max(1, Math.min(10, Math.round(value * 100) / 100));
+  const winnerRating = roundRating(winnerUpdate.rating);
+  const loserRating = roundRating(loserUpdate.rating);
   return {
-    increase: roundChange(winnerUpdate.rating - Number(winner.rating)),
-    decrease: roundChange(Number(loser.rating) - loserUpdate.rating),
+    increase: Math.round((winnerRating - Number(winner.rating)) * 100) / 100,
+    decrease: Math.round((Number(loser.rating) - loserRating) * 100) / 100,
+    winnerRating,
+    loserRating,
     winnerUpdate,
     loserUpdate
-  };
-}
-
-function matchupChangeAmounts(songs, choice, changes) {
-  const winner = songs[choice];
-  const loser = songs[choice === 0 ? 1 : 0];
-  const roundChange = value => Math.round(Math.max(0, value) * 100) / 100;
-  return {
-    ...changes,
-    increase: roundChange(Math.min(changes.increase, 10 - Number(winner.rating))),
-    decrease: roundChange(Math.min(changes.decrease, Number(loser.rating) - 1))
   };
 }
 
@@ -2564,7 +2557,7 @@ function formatMatchupChange(value) {
 }
 
 function matchupSongCard(song, choice) {
-  const {increase, decrease} = matchupChangeAmounts(songMatchup.songs, choice, matchupRatingChanges(songMatchup.songs, choice));
+  const {increase, decrease} = matchupOutcome(songMatchup.songs, choice);
   return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><h2>${escapeHTML(song.name)}</h2><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${formatMatchupChange(increase)} / −${formatMatchupChange(decrease)}</small></button></article>`;
 }
 
@@ -2648,13 +2641,9 @@ function applySongMatchupChoice(choice) {
   const winner = songMatchup.songs[choice];
   const loser = songMatchup.songs[choice === 0 ? 1 : 0];
   if (!winner || !loser) return;
-  const changes = matchupRatingChanges(songMatchup.songs, choice);
-  const {increase, decrease} = matchupChangeAmounts(songMatchup.songs, choice, changes);
-  const nudge = value => Math.max(1, Math.min(10, Math.round(value * 100) / 100));
-  const winnerRating = nudge(winner.rating + increase);
-  const loserRating = nudge(loser.rating - decrease);
-  if (writeSavedTrackRating(winner, winnerRating, winner.matchupCount + 1, changes.winnerUpdate.ratingDeviation, changes.winnerUpdate.volatility) &&
-      writeSavedTrackRating(loser, loserRating, loser.matchupCount + 1, changes.loserUpdate.ratingDeviation, changes.loserUpdate.volatility)) {
+  const outcome = matchupOutcome(songMatchup.songs, choice);
+  if (writeSavedTrackRating(winner, outcome.winnerRating, winner.matchupCount + 1, outcome.winnerUpdate.ratingDeviation, outcome.winnerUpdate.volatility) &&
+      writeSavedTrackRating(loser, outcome.loserRating, loser.matchupCount + 1, outcome.loserUpdate.ratingDeviation, outcome.loserUpdate.volatility)) {
     saveRecords();
     chooseSongMatchup();
   }

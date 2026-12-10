@@ -163,7 +163,7 @@ as $$
   );
 $$;
 
-revoke all on function public.side_a_community_ratings(text[], text[]) from public;
+revoke all on function public.side_a_community_ratings(text[], text[]) from public, anon;
 grant execute on function public.side_a_community_ratings(text[], text[]) to authenticated;
 
 alter table public.side_a_profiles enable row level security;

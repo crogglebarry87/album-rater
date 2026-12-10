@@ -1736,6 +1736,7 @@ function updateArtistSaveControls() {
 function formatAverage(value) { return value == null ? '—' : value.toFixed(2).replace(/\.?0+$/, ''); }
 
 async function getCommunityRating(kind, entityId) {
+  if (!supabaseClient || !currentUser) return null;
   const key = `${currentUser.id}:${kind}:${entityId}`;
   const cached = communityRatingCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value;

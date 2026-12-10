@@ -351,6 +351,12 @@ html[data-accent][data-theme="dark"] .album-dialog{color:var(--ink)}
 .shelf-row-cards{display:flex;gap:15px;min-width:0;overflow-x:auto;padding:2px 1px 11px;scroll-snap-type:x proximity;scrollbar-color:var(--line) transparent;scrollbar-width:thin}
 .shelf-row-cards .album-card{flex:0 0 178px;width:178px;scroll-snap-align:start}
 .shelf-row-cards.artist-row-cards .saved-artist-card{flex:0 0 248px;width:248px;scroll-snap-align:start}
+.shelf-row-cards.song-row-cards .shelf-song-card{flex:0 0 220px;width:220px;scroll-snap-align:start}
+.shelf-song-card{display:flex;min-height:105px;flex-direction:column;align-items:flex-start;gap:7px;padding:13px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);text-align:left;cursor:pointer;scroll-snap-align:start}
+.shelf-song-card:hover{border-color:var(--green);background:var(--surface-hover)}
+.shelf-song-card strong{width:100%;overflow:hidden;color:var(--ink);font:500 14px var(--serif);text-overflow:ellipsis;white-space:nowrap}
+.shelf-song-card span{width:100%;overflow:hidden;color:var(--muted);font:10px var(--sans);text-overflow:ellipsis;white-space:nowrap}
+.shelf-song-card small{margin-top:auto;color:var(--green-dark);font:9px var(--mono)}
 .shelf-row-empty{align-self:center;padding:10px 0;color:var(--muted);font-size:11px}
 .shelf-row-manager{position:relative;flex:none}
 .add-shelf-row-button{height:30px;padding:0 9px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--green-dark);font:10px var(--sans);white-space:nowrap;cursor:pointer}
@@ -360,7 +366,7 @@ html[data-accent][data-theme="dark"] .album-dialog{color:var(--ink)}
 .add-shelf-row-heading{padding:7px 8px;color:var(--muted);font:10px var(--mono);letter-spacing:.08em}
 .add-shelf-row-menu button{width:100%;padding:8px;border:0;border-radius:3px;background:transparent;color:var(--ink);font:11px var(--sans);text-align:left;cursor:pointer}
 .add-shelf-row-menu button:hover{background:var(--surface-hover);color:var(--green-dark)}
-@media(max-width:720px){.shelf-row-cards{gap:11px}.shelf-row-cards .album-card{flex-basis:145px;width:145px}.shelf-row-cards.artist-row-cards .saved-artist-card{flex-basis:225px;width:225px}.shelf-controls{flex-wrap:wrap;justify-content:flex-start!important}.add-shelf-row-menu{right:0}}
+@media(max-width:720px){.shelf-row-cards{gap:11px}.shelf-row-cards .album-card{flex-basis:145px;width:145px}.shelf-row-cards.artist-row-cards .saved-artist-card{flex-basis:225px;width:225px}.shelf-row-cards.song-row-cards .shelf-song-card{flex-basis:195px;width:195px}.shelf-controls{flex-wrap:wrap;justify-content:flex-start!important}.add-shelf-row-menu{right:0}}
 @media(max-width:520px){.shelf-row-heading{align-items:flex-start;gap:8px;flex-wrap:wrap}.shelf-row-actions{width:100%;justify-content:flex-start;flex-wrap:wrap}.shelf-row-sort select{max-width:155px}.shelf-filter-options{grid-template-columns:1fr}.shelf-row-filter-card{padding:25px 20px 20px}}
 .rating-badge{background:color-mix(in srgb,var(--green) 16%,var(--paper));color:var(--green-dark)}
 html[data-accent] .library-heading h2 span{background:color-mix(in srgb,var(--green) 16%,var(--paper));color:var(--green-dark)}
@@ -375,7 +381,7 @@ body,.sidebar{transition:background-color .28s ease}
 .edition-toggle-button{padding:6px 10px;border:0;border-radius:3px;background:transparent;color:var(--muted);font:10px var(--sans);cursor:pointer}
 .edition-toggle-button[aria-pressed="true"]{background:var(--green-dark);color:var(--paper)}
 .edition-toggle-status{margin:0 0 12px;color:var(--muted);font:10px var(--sans)}
-.shelf-row[data-sort-by="custom"] .shelf-row-cards .album-card,.shelf-row[data-sort-by="custom"] .shelf-row-cards .saved-artist-card{cursor:grab;touch-action:none}
+.shelf-row[data-sort-by="custom"] .shelf-row-cards .album-card,.shelf-row[data-sort-by="custom"] .shelf-row-cards .saved-artist-card,.shelf-row[data-sort-by="custom"] .shelf-row-cards .shelf-song-card{cursor:grab;touch-action:none}
 .shelf-row-cards .is-dragging{opacity:.38;cursor:grabbing!important}
 body.is-shelf-dragging{user-select:none}
 .stats-section{padding:34px 0 50px}

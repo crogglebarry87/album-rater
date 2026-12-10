@@ -36,6 +36,7 @@ const SHELF_ROW_TYPES = {
   albums: {title: 'Albums', empty: 'No albums on your shelf yet.'},
   eps: {title: 'EPs', empty: 'No EPs on your shelf yet.'},
   singles: {title: 'Singles', empty: 'No singles on your shelf yet.'},
+  songs: {title: 'Songs', empty: 'No songs match this row yet.'},
   artists: {title: 'Artists', empty: 'Save artists from search to see them here.'}
 };
 
@@ -48,7 +49,8 @@ function normalizeShelfRows(parsed) {
     customOrder: Array.isArray(row.customOrder) ? row.customOrder.map(String) : [],
     filters: {
       artistKeys: Array.isArray(row.filters?.artistKeys) ? row.filters.artistKeys.map(String) : [],
-      releaseIds: Array.isArray(row.filters?.releaseIds) ? row.filters.releaseIds.map(String) : []
+      releaseIds: Array.isArray(row.filters?.releaseIds) ? row.filters.releaseIds.map(String) : [],
+      trackIds: Array.isArray(row.filters?.trackIds) ? row.filters.trackIds.map(String) : []
     }
   }));
 }
@@ -1034,19 +1036,34 @@ function recordArtistKey(record) {
   return record.artistId != null ? String(record.artistId) : `name:${normalizeArtistName(record.artist)}`;
 }
 
+function shelfSongKey(record, track) {
+  return `${record.id}:${track.id}`;
+}
+
+function shelfSongMarkup(item) {
+  const rating = item.track.rating == null ? 'Not rated' : `${formatAverage(Number(item.track.rating))} / 10`;
+  return `<button class="shelf-song-card" type="button" data-open-song-record="${escapeAttr(item.record.id)}" data-shelf-item-id="${escapeAttr(item.key)}"><strong>${escapeHTML(item.track.name)}</strong><span>${escapeHTML(item.record.artist)} · ${escapeHTML(item.record.title)}</span><small>${escapeHTML(rating)}</small></button>`;
+}
+
 function recordsForShelfRow(row) {
-  return records.filter(record => row.type === 'all' || String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
+  return records.filter(record => row.type === 'all' || row.type === 'songs' || String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
 }
 
 function shelfRowMarkup(row, visibleRecords) {
   const definition = {...SHELF_ROW_TYPES[row.type], title: row.title || SHELF_ROW_TYPES[row.type].title};
-  const filters = row.filters || {artistKeys: [], releaseIds: []};
-  let items = row.type === 'artists'
+  const filters = row.filters || {artistKeys: [], releaseIds: [], trackIds: []};
+  let items = row.type === 'songs'
+    ? visibleRecords.flatMap(record => (record.tracks || []).map(track => ({record, track, key: shelfSongKey(record, track)})))
+    : row.type === 'artists'
     ? savedArtists
     : row.type === 'all'
       ? visibleRecords
       : visibleRecords.filter(record => String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
-  if (row.type === 'artists') {
+  if (row.type === 'songs') {
+    if (filters.artistKeys.length) items = items.filter(item => filters.artistKeys.includes(recordArtistKey(item.record)));
+    if (filters.releaseIds.length) items = items.filter(item => filters.releaseIds.includes(String(item.record.id)));
+    if (filters.trackIds?.length) items = items.filter(item => filters.trackIds.includes(item.key));
+  } else if (row.type === 'artists') {
     if (filters.artistKeys.length) items = items.filter(artist => filters.artistKeys.includes(String(artist.artistId)));
   } else {
     if (filters.artistKeys.length) items = items.filter(record => filters.artistKeys.includes(recordArtistKey(record)));
@@ -1055,8 +1072,8 @@ function shelfRowMarkup(row, visibleRecords) {
   items = [...items].sort((a, b) => {
     if (row.sortBy === 'custom') {
       const order = row.customOrder || [];
-      const idA = String(row.type === 'artists' ? a.artistId : a.id);
-      const idB = String(row.type === 'artists' ? b.artistId : b.id);
+      const idA = String(row.type === 'artists' ? a.artistId : row.type === 'songs' ? a.key : a.id);
+      const idB = String(row.type === 'artists' ? b.artistId : row.type === 'songs' ? b.key : b.id);
       const indexA = order.indexOf(idA);
       const indexB = order.indexOf(idB);
       if (indexA !== indexB) {
@@ -1064,27 +1081,27 @@ function shelfRowMarkup(row, visibleRecords) {
         if (indexB < 0) return -1;
         return indexA - indexB;
       }
-      return (b.addedAt || 0) - (a.addedAt || 0);
+      return ((row.type === 'songs' ? b.record.addedAt : b.addedAt) || 0) - ((row.type === 'songs' ? a.record.addedAt : a.addedAt) || 0);
     }
-    if (row.sortBy === 'title') return (row.type === 'artists' ? a.artistName : a.title).localeCompare(row.type === 'artists' ? b.artistName : b.title);
-    if (row.sortBy === 'artist') return a.artist.localeCompare(b.artist);
+    if (row.sortBy === 'title') return (row.type === 'artists' ? a.artistName : row.type === 'songs' ? a.track.name : a.title).localeCompare(row.type === 'artists' ? b.artistName : row.type === 'songs' ? b.track.name : b.title);
+    if (row.sortBy === 'artist') return (row.type === 'songs' ? a.record.artist : a.artist).localeCompare(row.type === 'songs' ? b.record.artist : b.artist);
     if (row.sortBy === 'rating') {
-      const scoreA = row.type === 'artists' ? artistScoreInfo(a).average : scoreInfo(a).average;
-      const scoreB = row.type === 'artists' ? artistScoreInfo(b).average : scoreInfo(b).average;
+      const scoreA = row.type === 'artists' ? artistScoreInfo(a).average : row.type === 'songs' ? Number(a.track.rating) : scoreInfo(a).average;
+      const scoreB = row.type === 'artists' ? artistScoreInfo(b).average : row.type === 'songs' ? Number(b.track.rating) : scoreInfo(b).average;
       return (scoreB ?? -1) - (scoreA ?? -1);
     }
-    return (b.addedAt || 0) - (a.addedAt || 0);
+    return ((row.type === 'songs' ? b.record.addedAt : b.addedAt) || 0) - ((row.type === 'songs' ? a.record.addedAt : a.addedAt) || 0);
   });
-  const cards = row.type === 'artists' ? items.map(savedArtistMarkup).join('') : items.map(recordMarkup).join('');
+  const cards = row.type === 'artists' ? items.map(savedArtistMarkup).join('') : row.type === 'songs' ? items.map(shelfSongMarkup).join('') : items.map(recordMarkup).join('');
   const emptyText = row.type === 'all' ? '' : `<div class="shelf-row-empty">${escapeHTML(definition.empty)}</div>`;
   const sortOption = (value, label) => `<option value="${value}" ${row.sortBy === value ? 'selected' : ''}>${label}</option>`;
   const sortOptions = row.type === 'artists'
     ? [sortOption('recent', 'Recently saved'), sortOption('title', 'Artist A–Z'), sortOption('rating', 'Highest rated'), sortOption('custom', 'Custom order')].join('')
     : [sortOption('recent', 'Recently added'), sortOption('title', 'Title A–Z'), sortOption('artist', 'Artist A–Z'), sortOption('rating', 'Highest rated'), sortOption('custom', 'Custom order')].join('');
-  const filterCount = filters.artistKeys.length + filters.releaseIds.length;
-  const rowEmptyText = filterCount ? `No ${row.type === 'artists' ? 'artists' : 'records'} match these row filters.` : definition.empty;
+  const filterCount = filters.artistKeys.length + filters.releaseIds.length + (filters.trackIds?.length || 0);
+  const rowEmptyText = filterCount ? `No ${row.type === 'artists' ? 'artists' : row.type === 'songs' ? 'songs' : 'records'} match these row filters.` : definition.empty;
   const emptyMarkup = cards || (row.type === 'all' && !filterCount ? '' : `<div class="shelf-row-empty">${escapeHTML(rowEmptyText)}</div>`);
-  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}" data-sort-by="${escapeAttr(row.sortBy)}"><div class="shelf-row-heading"><div class="shelf-row-title"><button class="shelf-row-drag-handle" type="button" aria-label="Drag to reorder ${escapeAttr(definition.title)} row" title="Drag to reorder">⠿</button><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3></div><div class="shelf-row-actions"><label class="shelf-row-sort"><span>ORDER</span><select data-shelf-row-sort aria-label="Sort ${escapeAttr(definition.title)} row">${sortOptions}</select></label><button class="shelf-row-filter-button${filterCount ? ' is-filtered' : ''}" type="button" data-edit-shelf-filter="${escapeAttr(row.id)}" aria-label="Choose artists and releases for ${escapeAttr(definition.title)} row">Filter${filterCount ? ` · ${filterCount}` : ''}</button><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : ''}">${emptyMarkup}</div></section>`;
+  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}" data-sort-by="${escapeAttr(row.sortBy)}"><div class="shelf-row-heading"><div class="shelf-row-title"><button class="shelf-row-drag-handle" type="button" aria-label="Drag to reorder ${escapeAttr(definition.title)} row" title="Drag to reorder">⠿</button><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3></div><div class="shelf-row-actions"><label class="shelf-row-sort"><span>ORDER</span><select data-shelf-row-sort aria-label="Sort ${escapeAttr(definition.title)} row">${sortOptions}</select></label><button class="shelf-row-filter-button${filterCount ? ' is-filtered' : ''}" type="button" data-edit-shelf-filter="${escapeAttr(row.id)}" aria-label="Choose artists, releases, and songs for ${escapeAttr(definition.title)} row">Filter${filterCount ? ` · ${filterCount}` : ''}</button><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : row.type === 'songs' ? ' song-row-cards' : ''}">${emptyMarkup}</div></section>`;
 }
 
 function shelfFilterOption(name, value, label, selected) {
@@ -1099,12 +1116,14 @@ function openShelfRowFilter(rowId) {
   $('#shelf-filter-title').textContent = `Filter ${row.title || SHELF_ROW_TYPES[row.type].title} row`;
   $('#shelf-filter-artists').innerHTML = '';
   $('#shelf-filter-releases').innerHTML = '';
+  $('#shelf-filter-songs').innerHTML = '';
   if (row.type === 'artists') {
     $('#shelf-filter-artists-section').querySelector('h3').textContent = 'Artists';
     $('#shelf-filter-artists').innerHTML = savedArtists.length
       ? savedArtists.map(artist => shelfFilterOption('shelf-filter-artist', String(artist.artistId), artist.artistName, filters.artistKeys.includes(String(artist.artistId)))).join('')
       : '<p class="shelf-filter-empty">Save an artist first to filter this row.</p>';
     $('#shelf-filter-releases-section').hidden = true;
+    $('#shelf-filter-songs-section').hidden = true;
   } else {
     const rowRecords = recordsForShelfRow(row);
     const artists = [...new Map(rowRecords.map(record => [recordArtistKey(record), {key: recordArtistKey(record), name: record.artist}])).values()]
@@ -1117,6 +1136,14 @@ function openShelfRowFilter(rowId) {
     $('#shelf-filter-releases').innerHTML = rowRecords.length
       ? [...rowRecords].sort((a, b) => a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title)).map(record => shelfFilterOption('shelf-filter-release', String(record.id), `${record.artist} — ${record.title} (${record.type || 'ALBUM'})`, filters.releaseIds.includes(String(record.id)))).join('')
       : '<p class="shelf-filter-empty">Add a record to this row first.</p>';
+    $('#shelf-filter-songs-section').hidden = row.type !== 'songs';
+    if (row.type === 'songs') {
+      const songOptions = rowRecords.flatMap(record => (record.tracks || []).map(track => ({record, track, key: shelfSongKey(record, track)})))
+        .sort((a, b) => a.record.artist.localeCompare(b.record.artist) || a.record.title.localeCompare(b.record.title) || a.track.name.localeCompare(b.track.name));
+      $('#shelf-filter-songs').innerHTML = songOptions.length
+        ? songOptions.map(item => shelfFilterOption('shelf-filter-song', item.key, `${item.record.artist} — ${item.record.title}: ${item.track.name}`, filters.trackIds?.includes(item.key))).join('')
+        : '<p class="shelf-filter-empty">Add a release with tracks to filter specific songs.</p>';
+    }
   }
   $('#shelf-row-filter-dialog').showModal();
 }
@@ -1142,7 +1169,7 @@ function renderShelfRows(visibleRecords) {
 
 function addShelfRow(type) {
   if (!SHELF_ROW_TYPES[type]) return;
-  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, title: SHELF_ROW_TYPES[type].title, sortBy: 'recent', customOrder: [], filters: {artistKeys: [], releaseIds: []}});
+  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, title: SHELF_ROW_TYPES[type].title, sortBy: 'recent', customOrder: [], filters: {artistKeys: [], releaseIds: [], trackIds: []}});
   saveShelfRows();
   renderLibrary();
   $('#add-shelf-row-menu').hidden = true;
@@ -1893,6 +1920,8 @@ $('#shelf-rows').addEventListener('click', event => {
   if (editFilter) { openShelfRowFilter(editFilter.dataset.editShelfFilter); return; }
   const removeRow = event.target.closest('[data-remove-shelf-row]');
   if (removeRow) { removeShelfRow(removeRow.dataset.removeShelfRow); return; }
+  const song = event.target.closest('[data-open-song-record]');
+  if (song) { openRecord(song.dataset.openSongRecord); return; }
   const record = event.target.closest('[data-open]');
   if (record) { openRecord(record.dataset.open); return; }
   const savedArtist = event.target.closest('[data-saved-artist-id]');
@@ -1911,7 +1940,8 @@ $('#shelf-row-filter-form').addEventListener('submit', event => {
   if (!row) { $('#shelf-row-filter-dialog').close(); return; }
   row.filters = {
     artistKeys: [...$('#shelf-filter-artists').querySelectorAll('input:checked')].map(input => input.value),
-    releaseIds: [...$('#shelf-filter-releases').querySelectorAll('input:checked')].map(input => input.value)
+    releaseIds: [...$('#shelf-filter-releases').querySelectorAll('input:checked')].map(input => input.value),
+    trackIds: [...$('#shelf-filter-songs').querySelectorAll('input:checked')].map(input => input.value)
   };
   saveShelfRows();
   $('#shelf-row-filter-dialog').close();
@@ -1982,8 +2012,8 @@ $('#shelf-rows').addEventListener('keydown', event => {
     }
     return;
   }
-  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-open]')) {
-    event.preventDefault(); openRecord(event.target.dataset.open);
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-open], [data-open-song-record]')) {
+    event.preventDefault(); openRecord(event.target.dataset.open || event.target.dataset.openSongRecord);
   }
 });
 $('#shelf-rows').addEventListener('pointerdown', event => {

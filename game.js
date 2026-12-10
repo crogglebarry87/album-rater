@@ -193,6 +193,22 @@ function trackPlaybackLink(record, track) {
   return {service, url};
 }
 
+function artistPlaybackLink(artist) {
+  const sourceProvider = artist.catalogProvider || catalogEntityParts(artist.artistId).provider;
+  const artistParts = catalogEntityParts(artist.artistId, sourceProvider);
+  const service = playbackProvider === 'apple' ? 'Apple Music' : 'Spotify';
+  const query = artist.artistName || '';
+  const appleSearchUrl = `itmss://music.apple.com/us/search?term=${encodeURIComponent(query)}`;
+  const url = playbackProvider === 'spotify'
+    ? artistParts.provider === 'spotify'
+      ? `spotify:artist:${encodeURIComponent(artistParts.id)}`
+      : `spotify:search:${encodeURIComponent(query).replace(/%20/g, '+')}`
+    : artistParts.provider === 'spotify'
+      ? appleSearchUrl
+      : `itmss://music.apple.com/us/artist/${encodeURIComponent(artistParts.id)}`;
+  return {service, url};
+}
+
 async function getCatalogToken(provider) {
   const cached = catalogTokenCache.get(provider);
   if (cached && cached.expiresAt > Date.now() + 60000) return cached.token;
@@ -1504,7 +1520,8 @@ function savedArtistMarkup(artist, shelfItemId = artist.artistId) {
   const initial = [...artist.artistName][0] || '♫';
   const score = artistScoreInfo(artist);
   const scoreLabel = artistScoreLabel(score);
-  return `<button class="saved-artist-card" type="button" data-saved-artist-id="${escapeAttr(artist.artistId)}" data-shelf-item-id="${escapeAttr(shelfItemId)}"><span class="saved-artist-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="saved-artist-copy"><strong>${escapeHTML(artist.artistName)}</strong><span>${escapeHTML(artist.primaryGenreName || 'Artist')}</span><small>${escapeHTML(scoreLabel)}</small></span><span class="saved-artist-arrow" aria-hidden="true">↗</span></button>`;
+  const playback = artistPlaybackLink(artist);
+  return `<div class="saved-artist-card" data-shelf-item-id="${escapeAttr(shelfItemId)}"><button class="saved-artist-open" type="button" data-saved-artist-id="${escapeAttr(artist.artistId)}"><span class="saved-artist-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="saved-artist-copy"><strong>${escapeHTML(artist.artistName)}</strong><span>${escapeHTML(artist.primaryGenreName || 'Artist')}</span><small>${escapeHTML(scoreLabel)}</small></span><span class="saved-artist-arrow" aria-hidden="true">↗</span></button><a class="track-play-link artist-play-link" data-artist-play-link href="${escapeAttr(playback.url)}" target="_self" aria-label="Open ${escapeAttr(artist.artistName)} in ${playback.service}" title="Open in ${playback.service}">▶</a></div>`;
 }
 
 function saveShelfRows() {
@@ -2204,7 +2221,8 @@ function artistResultMarkup(artist) {
   const score = artistScoreInfo(artist);
   const scoreLabel = artistScoreLabel(score);
   const saved = isArtistSaved(artist.artistId);
-  return `<div class="artist-result"><button class="artist-result-open" type="button" data-artist-id="${artist.artistId}"><span class="artist-result-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="artist-result-info"><span class="artist-result-name">${escapeHTML(artist.artistName)}</span><span class="artist-result-meta">${escapeHTML(artist.primaryGenreName || 'Artist')}</span><span class="artist-result-score">${escapeHTML(scoreLabel)}</span></span><span class="artist-result-arrow" aria-hidden="true">↗</span></button><button class="artist-save-button" type="button" data-save-artist-id="${artist.artistId}" aria-pressed="${saved}" ${saved ? 'disabled' : ''}>${saved ? 'Saved' : 'Save'}</button></div>`;
+  const playback = artistPlaybackLink(artist);
+  return `<div class="artist-result"><button class="artist-result-open" type="button" data-artist-id="${escapeAttr(artist.artistId)}"><span class="artist-result-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="artist-result-info"><span class="artist-result-name">${escapeHTML(artist.artistName)}</span><span class="artist-result-meta">${escapeHTML(artist.primaryGenreName || 'Artist')}</span><span class="artist-result-score">${escapeHTML(scoreLabel)}</span></span><span class="artist-result-arrow" aria-hidden="true">↗</span></button><a class="track-play-link artist-play-link" data-artist-play-link href="${escapeAttr(playback.url)}" target="_self" aria-label="Open ${escapeAttr(artist.artistName)} in ${playback.service}" title="Open in ${playback.service}">▶</a><button class="artist-save-button" type="button" data-save-artist-id="${escapeAttr(artist.artistId)}" aria-pressed="${saved}" ${saved ? 'disabled' : ''}>${saved ? 'Saved' : 'Save'}</button></div>`;
 }
 
 function renderArtistScores() {
@@ -2440,7 +2458,7 @@ function ratedShelfSongs() {
   return uniqueTrackEntries(records)
     .filter(({track}) => Number.isFinite(Number(track.rating)) && Number(track.rating) >= 1 && Number(track.rating) <= 10)
     .map(({record, track, key}) => ({
-      key, recordId: String(record.id), trackId: String(track.id), name: track.name, artist: track.artist || record.artist,
+      key, record, track, recordId: String(record.id), trackId: String(track.id), name: track.name, artist: track.artist || record.artist,
       release: record.title, artwork: record.artwork, rating: Number(track.rating),
       matchupCount: Math.max(0, Math.floor(Number(track.matchupCount) || 0)),
       matchupRatingDeviation: Number(track.matchupRatingDeviation), matchupVolatility: Number(track.matchupVolatility)
@@ -2555,7 +2573,8 @@ function formatMatchupChange(value) {
 
 function matchupSongCard(song, choice) {
   const {increase, decrease} = matchupOutcome(songMatchup.songs, choice);
-  return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><h2>${escapeHTML(song.name)}</h2><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${formatMatchupChange(increase)} / −${formatMatchupChange(decrease)}</small></button></article>`;
+  const playback = trackPlaybackLink(song.record, song.track);
+  return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><div class="matchup-song-title-row"><h2>${escapeHTML(song.name)}</h2><a class="track-play-link" href="${escapeAttr(playback.url)}" target="_self" aria-label="Open ${escapeAttr(song.name)} in ${playback.service}" title="Open in ${playback.service}">▶</a></div><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${formatMatchupChange(increase)} / −${formatMatchupChange(decrease)}</small></button></article>`;
 }
 
 function renderSongMatchup(message = '') {
@@ -2676,6 +2695,10 @@ async function openArtist(artistOrId, returnPage = activePage) {
   document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === 'discover'));
   $('#artist-page-name').textContent = artist.artistName;
   $('#artist-page-meta').textContent = artist.primaryGenreName || 'Artist';
+  const artistPlayback = artistPlaybackLink(artist);
+  $('#artist-play-button').href = artistPlayback.url;
+  $('#artist-play-button').setAttribute('aria-label', `Open ${artist.artistName} in ${artistPlayback.service}`);
+  $('#artist-play-button').title = `Open in ${artistPlayback.service}`;
   currentArtist = artist;
   renderArtistScores();
   void refreshCommunityRating($('#artist-community-rating'), 'artist', artist.artistId);

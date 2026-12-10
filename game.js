@@ -47,6 +47,7 @@ let artistRatingMode = loadArtistRatingMode();
 let currentRecordId = null;
 let reorderMode = false;
 let currentArtist = null;
+let artistReturnPage = 'discover';
 let searchMatches = [];
 let searchArtistMatches = [];
 let searchSort = 'relevant';
@@ -860,7 +861,7 @@ async function openSearchSuggestion(suggestion) {
   if (!suggestion) return;
   hideSearchSuggestions();
   if (suggestion.kind === 'artist') {
-    openArtist(suggestion.item);
+    openArtist(suggestion.item, 'discover');
     return;
   }
   setPage('discover');
@@ -961,11 +962,13 @@ function setPage(page) {
   window.scrollTo(0, 0);
 }
 
-async function openArtist(artistOrId) {
+async function openArtist(artistOrId, returnPage = activePage) {
   const artist = typeof artistOrId === 'object'
     ? artistOrId
     : searchArtistMatches.find(item => String(item.artistId) === String(artistOrId));
   if (!artist?.artistId || !artist.artistName) return;
+  artistReturnPage = returnPage === 'shelf' ? 'shelf' : 'discover';
+  $('#artist-back').textContent = artistReturnPage === 'shelf' ? '← BACK TO RECORD SHELF' : '← BACK TO FIND MUSIC';
   const requestId = ++artistRequestId;
   activePage = 'artist';
   $('#shelf-page').hidden = true;
@@ -1105,7 +1108,7 @@ $('#artist-results').addEventListener('click', event => {
   const button = event.target.closest('[data-artist-id]');
   if (button) openArtist(button.dataset.artistId);
 });
-$('#artist-back').addEventListener('click', () => setPage('discover'));
+$('#artist-back').addEventListener('click', () => setPage(artistReturnPage));
 $('#artist-save-button').addEventListener('click', () => {
   if (currentArtist) toggleSavedArtist(currentArtist);
 });

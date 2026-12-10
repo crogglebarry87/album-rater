@@ -11,6 +11,7 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 - Click anywhere in the search field area to focus the typing box.
 - Keep the rounded search bar aligned in the sticky header while switching between the shelf, search page, and artist page.
 - Open an artist result to browse their releases and add them directly to your shelf.
+- Artist profiles return to the shelf or Find Music page you opened them from.
 - Select an album, EP, or single result to open its track ratings; use the separate Add button to save it without opening.
 - Choose whether artist ratings average every rated song equally or average each rated album, EP, or single equally; the setting stays in this browser.
 - Save artists from search or their profile and find them in the Saved artists section of your shelf.

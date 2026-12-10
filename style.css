@@ -379,3 +379,6 @@ html[data-dynamic-theme] body,html[data-dynamic-theme] .sidebar{transition:backg
 .edition-toggle-button{padding:6px 10px;border:0;border-radius:3px;background:transparent;color:var(--muted);font:10px var(--sans);cursor:pointer}
 .edition-toggle-button[aria-pressed="true"]{background:var(--green-dark);color:var(--paper)}
 .edition-toggle-status{margin:0 0 12px;color:var(--muted);font:10px var(--sans)}
+.shelf-row[data-sort-by="custom"] .shelf-row-cards .album-card,.shelf-row[data-sort-by="custom"] .shelf-row-cards .saved-artist-card{cursor:grab;touch-action:none}
+.shelf-row-cards .is-dragging{opacity:.38;cursor:grabbing!important}
+body.is-shelf-dragging{user-select:none}

@@ -34,7 +34,8 @@ function normalizeShelfRows(parsed) {
   if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}];
   return parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string').map(row => ({
     ...row,
-    sortBy: (row.type === 'artists' ? ['recent', 'title', 'rating'] : ['recent', 'title', 'artist', 'rating']).includes(row.sortBy) ? row.sortBy : 'recent',
+    sortBy: (row.type === 'artists' ? ['recent', 'title', 'rating', 'custom'] : ['recent', 'title', 'artist', 'rating', 'custom']).includes(row.sortBy) ? row.sortBy : 'recent',
+    customOrder: Array.isArray(row.customOrder) ? row.customOrder.map(String) : [],
     filters: {
       artistKeys: Array.isArray(row.filters?.artistKeys) ? row.filters.artistKeys.map(String) : [],
       releaseIds: Array.isArray(row.filters?.releaseIds) ? row.filters.releaseIds.map(String) : []
@@ -56,6 +57,8 @@ let activePage = 'shelf';
 let activeFilter = 'all';
 let shelfRows = loadShelfRows();
 let activeShelfFilterRowId = null;
+let shelfPointerDrag = null;
+let suppressShelfClick = false;
 let artistRatingMode = loadArtistRatingMode();
 let currentRecordId = null;
 let currentEditionId = null;
@@ -701,12 +704,51 @@ function savedArtistMarkup(artist) {
   const initial = [...artist.artistName][0] || '♫';
   const score = artistScoreInfo(artist);
   const scoreLabel = artistScoreLabel(score);
-  return `<button class="saved-artist-card" type="button" data-saved-artist-id="${escapeAttr(artist.artistId)}"><span class="saved-artist-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="saved-artist-copy"><strong>${escapeHTML(artist.artistName)}</strong><span>${escapeHTML(artist.primaryGenreName || 'Artist')}</span><small>${escapeHTML(scoreLabel)}</small></span><span class="saved-artist-arrow" aria-hidden="true">↗</span></button>`;
+  return `<button class="saved-artist-card" type="button" data-saved-artist-id="${escapeAttr(artist.artistId)}" data-shelf-item-id="${escapeAttr(artist.artistId)}"><span class="saved-artist-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="saved-artist-copy"><strong>${escapeHTML(artist.artistName)}</strong><span>${escapeHTML(artist.primaryGenreName || 'Artist')}</span><small>${escapeHTML(scoreLabel)}</small></span><span class="saved-artist-arrow" aria-hidden="true">↗</span></button>`;
 }
 
 function saveShelfRows() {
   try { localStorage.setItem(SHELF_ROWS_KEY, JSON.stringify(shelfRows)); } catch {}
   if (currentUser) saveCloudRecords(currentUser.id, records, savedArtists);
+}
+
+function visibleShelfItemIds(section) {
+  return [...section.querySelectorAll('[data-shelf-item-id]')].map(item => item.dataset.shelfItemId);
+}
+
+function mergeVisibleShelfOrder(row, visibleOrder) {
+  const visible = new Set(visibleOrder);
+  const previous = row.customOrder || [];
+  let nextIndex = 0;
+  const merged = previous.map(id => visible.has(id) ? visibleOrder[nextIndex++] : id);
+  return [...merged, ...visibleOrder.slice(nextIndex)];
+}
+
+function finishShelfPointerDrag(cancelled = false) {
+  const drag = shelfPointerDrag;
+  if (!drag) return;
+  shelfPointerDrag = null;
+  drag.element.classList.remove('is-dragging');
+  drag.element.style.pointerEvents = '';
+  document.body.classList.remove('is-shelf-dragging');
+  if (drag.captureElement.hasPointerCapture(drag.pointerId)) drag.captureElement.releasePointerCapture(drag.pointerId);
+  if (cancelled && drag.dragging) {
+    renderLibrary();
+    return;
+  }
+  if (!drag.dragging) return;
+  if (drag.kind === 'row') {
+    const rowsById = new Map(shelfRows.map(row => [row.id, row]));
+    shelfRows = [...$('#shelf-rows').querySelectorAll('[data-shelf-row]')]
+      .map(section => rowsById.get(section.dataset.shelfRow)).filter(Boolean);
+  } else {
+    const row = shelfRows.find(item => item.id === drag.section.dataset.shelfRow);
+    if (row) row.customOrder = mergeVisibleShelfOrder(row, visibleShelfItemIds(drag.section));
+  }
+  saveShelfRows();
+  renderLibrary();
+  suppressShelfClick = true;
+  setTimeout(() => { suppressShelfClick = false; }, 100);
 }
 
 function recordArtistKey(record) {
@@ -732,6 +774,19 @@ function shelfRowMarkup(row, visibleRecords) {
     if (filters.releaseIds.length) items = items.filter(record => filters.releaseIds.includes(String(record.id)));
   }
   items = [...items].sort((a, b) => {
+    if (row.sortBy === 'custom') {
+      const order = row.customOrder || [];
+      const idA = String(row.type === 'artists' ? a.artistId : a.id);
+      const idB = String(row.type === 'artists' ? b.artistId : b.id);
+      const indexA = order.indexOf(idA);
+      const indexB = order.indexOf(idB);
+      if (indexA !== indexB) {
+        if (indexA < 0) return 1;
+        if (indexB < 0) return -1;
+        return indexA - indexB;
+      }
+      return (b.addedAt || 0) - (a.addedAt || 0);
+    }
     if (row.sortBy === 'title') return (row.type === 'artists' ? a.artistName : a.title).localeCompare(row.type === 'artists' ? b.artistName : b.title);
     if (row.sortBy === 'artist') return a.artist.localeCompare(b.artist);
     if (row.sortBy === 'rating') {
@@ -745,12 +800,12 @@ function shelfRowMarkup(row, visibleRecords) {
   const emptyText = row.type === 'all' ? '' : `<div class="shelf-row-empty">${escapeHTML(definition.empty)}</div>`;
   const sortOption = (value, label) => `<option value="${value}" ${row.sortBy === value ? 'selected' : ''}>${label}</option>`;
   const sortOptions = row.type === 'artists'
-    ? [sortOption('recent', 'Recently saved'), sortOption('title', 'Artist A–Z'), sortOption('rating', 'Highest rated')].join('')
-    : [sortOption('recent', 'Recently added'), sortOption('title', 'Title A–Z'), sortOption('artist', 'Artist A–Z'), sortOption('rating', 'Highest rated')].join('');
+    ? [sortOption('recent', 'Recently saved'), sortOption('title', 'Artist A–Z'), sortOption('rating', 'Highest rated'), sortOption('custom', 'Custom order')].join('')
+    : [sortOption('recent', 'Recently added'), sortOption('title', 'Title A–Z'), sortOption('artist', 'Artist A–Z'), sortOption('rating', 'Highest rated'), sortOption('custom', 'Custom order')].join('');
   const filterCount = filters.artistKeys.length + filters.releaseIds.length;
   const rowEmptyText = filterCount ? `No ${row.type === 'artists' ? 'artists' : 'records'} match these row filters.` : definition.empty;
   const emptyMarkup = cards || (row.type === 'all' && !filterCount ? '' : `<div class="shelf-row-empty">${escapeHTML(rowEmptyText)}</div>`);
-  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}"><div class="shelf-row-heading"><div class="shelf-row-title"><button class="shelf-row-drag-handle" type="button" draggable="true" aria-label="Drag to reorder ${escapeAttr(definition.title)} row" title="Drag to reorder">⠿</button><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3></div><div class="shelf-row-actions"><label class="shelf-row-sort"><span>ORDER</span><select data-shelf-row-sort aria-label="Sort ${escapeAttr(definition.title)} row">${sortOptions}</select></label><button class="shelf-row-filter-button${filterCount ? ' is-filtered' : ''}" type="button" data-edit-shelf-filter="${escapeAttr(row.id)}" aria-label="Choose artists and releases for ${escapeAttr(definition.title)} row">Filter${filterCount ? ` · ${filterCount}` : ''}</button><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : ''}">${emptyMarkup}</div></section>`;
+  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}" data-sort-by="${escapeAttr(row.sortBy)}"><div class="shelf-row-heading"><div class="shelf-row-title"><button class="shelf-row-drag-handle" type="button" aria-label="Drag to reorder ${escapeAttr(definition.title)} row" title="Drag to reorder">⠿</button><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3></div><div class="shelf-row-actions"><label class="shelf-row-sort"><span>ORDER</span><select data-shelf-row-sort aria-label="Sort ${escapeAttr(definition.title)} row">${sortOptions}</select></label><button class="shelf-row-filter-button${filterCount ? ' is-filtered' : ''}" type="button" data-edit-shelf-filter="${escapeAttr(row.id)}" aria-label="Choose artists and releases for ${escapeAttr(definition.title)} row">Filter${filterCount ? ` · ${filterCount}` : ''}</button><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : ''}">${emptyMarkup}</div></section>`;
 }
 
 function shelfFilterOption(name, value, label, selected) {
@@ -793,7 +848,7 @@ function renderShelfRows(visibleRecords) {
 
 function addShelfRow(type) {
   if (!SHELF_ROW_TYPES[type]) return;
-  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, sortBy: 'recent', filters: {artistKeys: [], releaseIds: []}});
+  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, sortBy: 'recent', customOrder: [], filters: {artistKeys: [], releaseIds: []}});
   saveShelfRows();
   renderLibrary();
   $('#add-shelf-row-menu').hidden = true;
@@ -1156,7 +1211,7 @@ async function addAlbum(collectionId, sourceButton = null) {
 function recordMarkup(record) {
   const info = scoreInfo(record);
   const progress = info.total ? Math.round(info.count / info.total * 100) : 0;
-  return `<article class="album-card" tabindex="0" role="button" aria-label="Rate ${escapeAttr(record.title)} by ${escapeAttr(record.artist)}" data-open="${record.id}">
+  return `<article class="album-card" tabindex="0" role="button" aria-label="Rate ${escapeAttr(record.title)} by ${escapeAttr(record.artist)}" data-open="${record.id}" data-shelf-item-id="${escapeAttr(record.id)}">
     <div class="album-art-wrap">${record.artwork ? `<img class="album-art" src="${escapeAttr(artwork(record.artwork, 480))}" alt="${escapeAttr(record.title)} cover" loading="lazy">` : '<div class="album-fallback">A</div>'}
     <span class="rating-badge">${info.average == null ? '—' : `${formatAverage(info.average)} <small>/ 10</small>`}</span><span class="card-type">${escapeHTML(record.type || 'ALBUM / EP')}</span></div>
     <h3>${escapeHTML(record.title)}</h3><div class="album-artist">${escapeHTML(record.artist)}${record.year ? ` · ${escapeHTML(record.year)}` : ''}</div>
@@ -1484,6 +1539,7 @@ $('#artist-discography').addEventListener('click', event => {
   if (button) addAlbum(button.dataset.add, button);
 });
 $('#shelf-rows').addEventListener('click', event => {
+  if (suppressShelfClick) { event.preventDefault(); event.stopPropagation(); return; }
   const editFilter = event.target.closest('[data-edit-shelf-filter]');
   if (editFilter) { openShelfRowFilter(editFilter.dataset.editShelfFilter); return; }
   const removeRow = event.target.closest('[data-remove-shelf-row]');
@@ -1520,6 +1576,7 @@ $('#shelf-rows').addEventListener('change', event => {
   if (!select) return;
   const row = shelfRows.find(item => item.id === select.closest('[data-shelf-row]').dataset.shelfRow);
   if (!row) return;
+  if (select.value === 'custom' && row.sortBy !== 'custom') row.customOrder = visibleShelfItemIds(select.closest('[data-shelf-row]'));
   row.sortBy = select.value;
   saveShelfRows();
   renderLibrary();
@@ -1540,40 +1597,81 @@ $('#shelf-rows').addEventListener('keydown', event => {
     }
     return;
   }
+  const customItem = event.target.closest('[data-shelf-item-id]');
+  const customSection = customItem?.closest('[data-shelf-row]');
+  const customRow = customSection && shelfRows.find(row => row.id === customSection.dataset.shelfRow);
+  if (customItem && customRow?.sortBy === 'custom' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    event.preventDefault();
+    const visibleOrder = visibleShelfItemIds(customSection);
+    const index = visibleOrder.indexOf(customItem.dataset.shelfItemId);
+    const nextIndex = index + (event.key === 'ArrowLeft' ? -1 : 1);
+    if (index >= 0 && nextIndex >= 0 && nextIndex < visibleOrder.length) {
+      [visibleOrder[index], visibleOrder[nextIndex]] = [visibleOrder[nextIndex], visibleOrder[index]];
+      customRow.customOrder = mergeVisibleShelfOrder(customRow, visibleOrder);
+      saveShelfRows();
+      renderLibrary();
+      $(`[data-shelf-row="${CSS.escape(customRow.id)}"] [data-shelf-item-id="${CSS.escape(customItem.dataset.shelfItemId)}"]`).focus();
+    }
+    return;
+  }
   if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-open]')) {
     event.preventDefault(); openRecord(event.target.dataset.open);
   }
 });
-$('#shelf-rows').addEventListener('dragstart', event => {
+$('#shelf-rows').addEventListener('pointerdown', event => {
+  if (event.button !== 0 || shelfPointerDrag) return;
   const handle = event.target.closest('.shelf-row-drag-handle');
-  if (!handle) return;
-  const row = handle.closest('[data-shelf-row]');
-  event.dataTransfer.effectAllowed = 'move';
-  event.dataTransfer.setData('text/plain', row.dataset.shelfRow);
-  row.classList.add('is-dragging');
+  const item = event.target.closest('[data-shelf-item-id]');
+  const section = (handle || item)?.closest('[data-shelf-row]');
+  if (!section) return;
+  const row = shelfRows.find(entry => entry.id === section.dataset.shelfRow);
+  const kind = handle ? 'row' : 'item';
+  if (kind === 'item' && row?.sortBy !== 'custom') return;
+  const element = kind === 'row' ? section : item;
+  const captureElement = kind === 'row' ? handle : item;
+  shelfPointerDrag = {kind, rowId: row.id, section, element, captureElement, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, dragging: false};
+  captureElement.setPointerCapture(event.pointerId);
+  if (kind === 'row') event.preventDefault();
 });
-$('#shelf-rows').addEventListener('dragover', event => {
-  const targetRow = event.target.closest('[data-shelf-row]');
-  const draggingRow = $('#shelf-rows .shelf-row.is-dragging');
-  if (!targetRow || !draggingRow || targetRow === draggingRow) return;
+$('#shelf-rows').addEventListener('pointermove', event => {
+  const drag = shelfPointerDrag;
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  if (!drag.dragging) {
+    if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 6) return;
+    drag.dragging = true;
+    drag.element.classList.add('is-dragging');
+    drag.element.style.pointerEvents = 'none';
+    document.body.classList.add('is-shelf-dragging');
+  }
   event.preventDefault();
-  event.dataTransfer.dropEffect = 'move';
-  const bounds = targetRow.getBoundingClientRect();
-  const placeAfter = event.clientY > bounds.top + bounds.height / 2;
-  targetRow.parentElement.insertBefore(draggingRow, placeAfter ? targetRow.nextElementSibling : targetRow);
+  const target = document.elementFromPoint(event.clientX, event.clientY);
+  if (drag.kind === 'row') {
+    const targetSection = target?.closest('[data-shelf-row]');
+    if (!targetSection || targetSection === drag.element) return;
+    const bounds = targetSection.getBoundingClientRect();
+    targetSection.parentElement.insertBefore(drag.element, event.clientY > bounds.top + bounds.height / 2 ? targetSection.nextElementSibling : targetSection);
+  } else {
+    const targetItem = target?.closest('[data-shelf-item-id]');
+    if (!targetItem) {
+      const cards = drag.section.querySelector('.shelf-row-cards');
+      const firstItem = cards?.querySelector('[data-shelf-item-id]:first-child');
+      const lastItem = cards?.querySelector('[data-shelf-item-id]:last-child');
+      if (cards && firstItem && lastItem && cards.contains(target)) {
+        if (event.clientX < firstItem.getBoundingClientRect().left) cards.prepend(drag.element);
+        else if (event.clientX > lastItem.getBoundingClientRect().right) cards.append(drag.element);
+      }
+      return;
+    }
+    if (targetItem === drag.element || !drag.section.contains(targetItem)) return;
+    const bounds = targetItem.getBoundingClientRect();
+    targetItem.parentElement.insertBefore(drag.element, event.clientX > bounds.left + bounds.width / 2 ? targetItem.nextElementSibling : targetItem);
+  }
 });
-$('#shelf-rows').addEventListener('drop', event => {
-  if (!event.target.closest('[data-shelf-row]')) return;
-  event.preventDefault();
-  const rowOrder = [...$('#shelf-rows').querySelectorAll('[data-shelf-row]')].map(row => row.dataset.shelfRow);
-  const rowsById = new Map(shelfRows.map(row => [row.id, row]));
-  shelfRows = rowOrder.map(id => rowsById.get(id)).filter(Boolean);
-  saveShelfRows();
-  renderLibrary();
+$('#shelf-rows').addEventListener('pointerup', event => {
+  if (shelfPointerDrag?.pointerId === event.pointerId) finishShelfPointerDrag();
 });
-$('#shelf-rows').addEventListener('dragend', () => {
-  const draggingRow = $('#shelf-rows .shelf-row.is-dragging');
-  if (draggingRow) renderLibrary();
+$('#shelf-rows').addEventListener('pointercancel', event => {
+  if (shelfPointerDrag?.pointerId === event.pointerId) finishShelfPointerDrag(true);
 });
 $('#dialog-content').addEventListener('click', event => {
   const editionButton = event.target.closest('[data-edition-id]');

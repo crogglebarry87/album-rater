@@ -10,8 +10,9 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - Rate tracks from 1 to 10 with up to two decimal places. Release averages use rated tracks only. Track order can be customized; original track numbers remain visible while reordering.
 - When the catalog has matching standard and deluxe/expanded album or EP editions, switch between them in the rating window. Ratings for matching song titles carry across editions.
 - Choose whether artist averages weigh every rated song equally or each rated release equally.
-- Add, remove, filter, sort, and reorder shelf rows, including multiple rows of the same type. When signed in, row layout, filters, order, and sort choices sync to the account; otherwise they stay in this browser.
-- Filter the shelf by all records, rated records, or records still in progress. Record rows can be sorted by date added, title, artist, or average score; artist rows by recently saved, name, or rating.
+- Add, remove, filter, sort, and reorder shelf rows, including multiple rows of the same type. Drag a row handle or focus it and press the up/down arrows to change row order.
+- Filter the shelf by all records, rated records, or records still in progress. Record rows can be sorted by date added, title, artist, average score, or Custom order; artist rows by recently saved, name, rating, or Custom order. In Custom order, drag items or focus one and press the left/right arrows to rearrange it.
+- When signed in, shelf layout, filters, row order, sort choices, and custom item order sync to the account; otherwise they stay in this browser.
 - Use the Record shelf and Find music pages in the sidebar. Artist profiles return to the shelf or Find Music page they came from.
 - Choose dark or light appearance and a Forest, Ocean, Berry, or Amber color theme in Settings. Enable Dynamic theme separately to tint the page from the release artwork under your pointer; moving away restores the selected theme.
 - Create an account to sync records, artists, ratings, and shelf rows across devices. Change your password or delete your account in account settings; request a reset link from the sign-in screen.

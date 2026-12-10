@@ -10,6 +10,7 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 - Open an artist result to browse their releases and add them directly to your shelf.
 - See an artist average calculated from the songs you have rated on their saved albums.
 - Save artists from search or their profile and find them in the Saved artists section of your shelf.
+- Change your account password or permanently delete your account from account settings.
 - Save singles, EPs, and albums to your shelf.
 - Use separate Record shelf and Find music pages from the sidebar; the shelf opens by default.
 - Rate each track from 1 to 10 with up to two decimal places; the rating arrows change by 1. Clear a score by deleting the number.
@@ -34,8 +35,9 @@ The account system uses Supabase email and password authentication, with each us
 
 1. Create a Supabase project and copy its project URL and publishable key into `supabase-config.js`.
 2. In the Supabase SQL Editor, run `supabase-setup.sql` to create the collection table and user-only access policies. If the table already exists, run the updated script again to add saved-artist storage.
-3. In Supabase Authentication settings, add your deployed Render URL to the allowed redirect URLs.
-4. Redeploy the Render site. Visitors can then create accounts or sign in from the header.
+3. Install and sign in to the [Supabase CLI](https://supabase.com/docs/guides/cli), then deploy the secure account-deletion function from the repository: `supabase functions deploy delete-account --project-ref nmjkvoecknhoiolefofj`.
+4. In Supabase Authentication settings, add your deployed Render URL to the allowed redirect URLs.
+5. Redeploy the Render site. Visitors can create accounts and change passwords from account settings; account deletion is available once the Edge Function is deployed.
 
 The publishable key is intended for browser use; never put a Supabase secret or service-role key in this file. The row policies keep each account's collection private. Existing browser-only records are copied to the account the first time a user signs in on that browser. Without Supabase configuration, the site continues to work with browser-only storage.
 
@@ -50,3 +52,5 @@ This repository includes a `render.yaml` Blueprint for a Render Static Site. In 
 - `game.js` — artist and album search, saved artists, account sign-in, cloud sync, track ratings, and averages.
 - `supabase-config.js` — the Supabase project URL and browser publishable key.
 - `supabase-setup.sql` — the collection table and row security policies.
+- `supabase/functions/delete-account/index.ts` — authenticated server-side account deletion.
+- `supabase/config.toml` — Supabase function deployment settings.

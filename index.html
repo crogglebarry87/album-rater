@@ -111,6 +111,22 @@
       <div class="auth-signed-in" id="auth-signed-in" hidden>
         <div class="auth-email-display" id="auth-email-display"></div>
         <div class="sync-indicator" id="account-sync-status">Your shelf is synced to your account.</div>
+        <section class="account-settings-section" aria-labelledby="change-password-title">
+          <h3 id="change-password-title">Change password</h3>
+          <form id="password-change-form">
+            <div class="auth-field"><label for="current-password">Current password</label><div class="password-input-wrap"><input id="current-password" type="password" autocomplete="current-password" required><button class="password-toggle" id="current-password-toggle" type="button" aria-label="Show current password" aria-pressed="false">Show</button></div></div>
+            <div class="auth-field"><label for="new-password">New password</label><div class="password-input-wrap"><input id="new-password" type="password" autocomplete="new-password" minlength="8" required><button class="password-toggle" id="new-password-toggle" type="button" aria-label="Show new password" aria-pressed="false">Show</button></div></div>
+            <div class="auth-field"><label for="confirm-new-password">Confirm new password</label><div class="password-input-wrap"><input id="confirm-new-password" type="password" autocomplete="new-password" minlength="8" required><button class="password-toggle" id="confirm-new-password-toggle" type="button" aria-label="Show confirmed password" aria-pressed="false">Show</button></div></div>
+            <div class="auth-message" id="password-change-message" aria-live="polite"></div>
+            <button class="auth-submit" id="password-change-submit" type="submit">Update password</button>
+          </form>
+        </section>
+        <section class="account-danger-section" aria-labelledby="delete-account-title">
+          <h3 id="delete-account-title">Delete account</h3>
+          <p>This permanently deletes your account and its cloud-saved records and artists.</p>
+          <div class="auth-message" id="delete-account-message" aria-live="polite"></div>
+          <button class="account-delete-button" id="delete-account-button" type="button">Delete account</button>
+        </section>
         <button class="auth-signout" id="auth-signout" type="button">Sign out</button>
       </div>
     </div>

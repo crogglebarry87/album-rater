@@ -98,11 +98,36 @@ function authMessage(message, kind = '') {
   node.className = `auth-message ${kind}`;
 }
 
+function accountMessage(selector, message, kind = '') {
+  const node = $(selector);
+  node.textContent = message;
+  node.className = `auth-message ${kind}`;
+}
+
 function resetPasswordVisibility() {
-  $('#auth-password').type = 'password';
-  $('#password-toggle').textContent = 'Show';
-  $('#password-toggle').setAttribute('aria-label', 'Show password');
-  $('#password-toggle').setAttribute('aria-pressed', 'false');
+  [
+    ['auth-password', 'password-toggle', 'password'],
+    ['current-password', 'current-password-toggle', 'current password'],
+    ['new-password', 'new-password-toggle', 'new password'],
+    ['confirm-new-password', 'confirm-new-password-toggle', 'confirmed password']
+  ].forEach(([inputId, toggleId, label]) => {
+    $(`#${inputId}`).type = 'password';
+    $(`#${toggleId}`).textContent = 'Show';
+    $(`#${toggleId}`).setAttribute('aria-label', `Show ${label}`);
+    $(`#${toggleId}`).setAttribute('aria-pressed', 'false');
+  });
+}
+
+function bindPasswordToggle(inputId, toggleId, label) {
+  $(`#${toggleId}`).addEventListener('click', () => {
+    const password = $(`#${inputId}`);
+    const toggle = $(`#${toggleId}`);
+    const show = password.type === 'password';
+    password.type = show ? 'text' : 'password';
+    toggle.textContent = show ? 'Hide' : 'Show';
+    toggle.setAttribute('aria-label', `${show ? 'Hide' : 'Show'} ${label}`);
+    toggle.setAttribute('aria-pressed', String(show));
+  });
 }
 
 function updateAuthUI() {
@@ -222,6 +247,71 @@ async function submitAuth(event) {
   } finally {
     submit.disabled = false;
     updateAuthUI();
+  }
+}
+
+async function changePassword(event) {
+  event.preventDefault();
+  if (!supabaseClient || !currentUser) return;
+  const currentPassword = $('#current-password').value;
+  const newPassword = $('#new-password').value;
+  const confirmPassword = $('#confirm-new-password').value;
+  const button = $('#password-change-submit');
+  if (newPassword !== confirmPassword) {
+    accountMessage('#password-change-message', 'The new passwords do not match.', 'error');
+    return;
+  }
+  if (currentPassword === newPassword) {
+    accountMessage('#password-change-message', 'Choose a password different from your current one.', 'error');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Updating…';
+  accountMessage('#password-change-message', '');
+  try {
+    const {error} = await supabaseClient.auth.updateUser({password: newPassword, current_password: currentPassword});
+    if (error) throw error;
+    $('#password-change-form').reset();
+    resetPasswordVisibility();
+    accountMessage('#password-change-message', 'Password updated.', 'success');
+  } catch (error) {
+    accountMessage('#password-change-message', error.message || 'Could not update your password.', 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Update password';
+  }
+}
+
+async function deleteAccount() {
+  if (!supabaseClient || !currentUser) return;
+  const confirmed = window.confirm('Permanently delete your account and all cloud-saved records and artists? This cannot be undone.');
+  if (!confirmed) return;
+  const button = $('#delete-account-button');
+  button.disabled = true;
+  button.textContent = 'Deleting account…';
+  accountMessage('#delete-account-message', '');
+  try {
+    const {error} = await supabaseClient.functions.invoke('delete-account', {body: {}});
+    if (error) {
+      let details = null;
+      if (error.context && typeof error.context.clone === 'function') {
+        details = await error.context.clone().json().catch(() => null);
+      }
+      throw new Error(details?.error || error.message || 'Could not delete your account.');
+    }
+    try {
+      localStorage.removeItem(activeStorageKey);
+      localStorage.removeItem(activeArtistStorageKey);
+    } catch {}
+    const {error: signOutError} = await supabaseClient.auth.signOut({scope: 'local'});
+    await handleAuthSession(null);
+    $('#auth-dialog').close();
+    if (signOutError) $('#account-sync-status').textContent = 'Account deleted. Reload this page to finish signing out.';
+  } catch (error) {
+    accountMessage('#delete-account-message', error.message || 'Could not delete your account.', 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Delete account';
   }
 }
 
@@ -692,15 +782,18 @@ $('#auth-dialog').addEventListener('click', event => {
   if (event.target === $('#auth-dialog')) $('#auth-dialog').close();
 });
 $('#auth-form').addEventListener('submit', submitAuth);
-$('#password-toggle').addEventListener('click', () => {
-  const password = $('#auth-password');
-  const show = password.type === 'password';
-  password.type = show ? 'text' : 'password';
-  $('#password-toggle').textContent = show ? 'Hide' : 'Show';
-  $('#password-toggle').setAttribute('aria-label', `${show ? 'Hide' : 'Show'} password`);
-  $('#password-toggle').setAttribute('aria-pressed', String(show));
+$('#password-change-form').addEventListener('submit', changePassword);
+$('#delete-account-button').addEventListener('click', deleteAccount);
+bindPasswordToggle('auth-password', 'password-toggle', 'password');
+bindPasswordToggle('current-password', 'current-password-toggle', 'current password');
+bindPasswordToggle('new-password', 'new-password-toggle', 'new password');
+bindPasswordToggle('confirm-new-password', 'confirm-new-password-toggle', 'confirmed password');
+$('#auth-dialog').addEventListener('close', () => {
+  resetPasswordVisibility();
+  $('#password-change-form').reset();
+  accountMessage('#password-change-message', '');
+  accountMessage('#delete-account-message', '');
 });
-$('#auth-dialog').addEventListener('close', resetPasswordVisibility);
 $('#auth-switch').addEventListener('click', () => {
   resetPasswordVisibility();
   authMode = authMode === 'signin' ? 'signup' : 'signin';

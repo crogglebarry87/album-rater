@@ -11,6 +11,7 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 - See the average of the tracks you have rated so far; unrated tracks are not included.
 - Filter your shelf by all records, rated records, or records still in progress. Sort by date added, title, artist, or average score.
 - Use dark mode by default, switch to light mode with the header toggle, and keep your choice in this browser.
+- Keep small interface text at a minimum of 10 px.
 - Keep your shelf and ratings in this browser using local storage, or connect an account to sync them across devices.
 
 EP labels are inferred from track count (six tracks or fewer), so some short albums may be labeled as EPs.

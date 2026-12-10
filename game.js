@@ -2585,9 +2585,30 @@ function chooseSongMatchup() {
     renderSongMatchup();
     return;
   }
-  const first = songs[Math.floor(Math.random() * songs.length)];
-  const second = songs.filter(song => song.key !== first.key)[Math.floor(Math.random() * (songs.length - 1))];
-  const pair = [first, second];
+  const nearbyRatingGap = 1;
+  const sortedSongs = [...songs].sort((a, b) => a.rating - b.rating || a.key.localeCompare(b.key));
+  let candidatePairs = [];
+  for (let firstIndex = 0; firstIndex < sortedSongs.length; firstIndex++) {
+    let nearbyCount = 0;
+    for (let secondIndex = firstIndex + 1; secondIndex < sortedSongs.length; secondIndex++) {
+      const gap = sortedSongs[secondIndex].rating - sortedSongs[firstIndex].rating;
+      if (gap > nearbyRatingGap) break;
+      candidatePairs.push([sortedSongs[firstIndex], sortedSongs[secondIndex]]);
+      if (++nearbyCount >= 4) break;
+    }
+  }
+  if (!candidatePairs.length) {
+    let closestGap = Infinity;
+    for (let index = 0; index < sortedSongs.length - 1; index++) {
+      const gap = sortedSongs[index + 1].rating - sortedSongs[index].rating;
+      if (gap < closestGap) {
+        closestGap = gap;
+        candidatePairs = [];
+      }
+      if (gap === closestGap) candidatePairs.push([sortedSongs[index], sortedSongs[index + 1]]);
+    }
+  }
+  const pair = candidatePairs[Math.floor(Math.random() * candidatePairs.length)];
   pair.sort((a, b) => a.key.localeCompare(b.key));
   songMatchup = {songs: pair};
   renderSongMatchup();

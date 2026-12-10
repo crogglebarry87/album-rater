@@ -84,9 +84,13 @@ html[data-theme="dark"] .auth-message.success,html[data-theme="dark"] .auth-swit
 html[data-theme="dark"] .auth-signout{color:#e4947e;border-color:#895d4c}
 @media(max-width:390px){.topbar-actions{gap:6px}.account-button{padding:0 7px;font-size:9px}}
 .password-input-wrap{position:relative;width:100%}
-.password-input-wrap input{padding-right:58px}
-.password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:4px;border:0;background:transparent;color:var(--green-dark);font:10px var(--sans);cursor:pointer}
-.password-toggle:hover{text-decoration:underline}
+.password-input-wrap input{padding-right:43px}
+.password-toggle{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:31px;height:31px;padding:6px;display:grid;place-items:center;border:0;border-radius:3px;background:transparent;color:var(--green-dark);cursor:pointer}
+.password-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.password-toggle .eye-slash{display:none}
+.password-toggle[aria-pressed="true"] .eye-slash{display:block}
+.password-toggle:hover{background:color-mix(in srgb,var(--green) 13%,var(--white))}
+.password-toggle:focus-visible{outline:2px solid var(--green);outline-offset:1px}
 html[data-theme="dark"] .password-toggle{color:#b4c6a8}
 /* Keep small interface labels readable without shrinking display headings. */
 .side-label,.topbar-note,.eyebrow,.section-kicker,.step-note,.search-hint,.result-meta,.result-add,.sort-control>span,.library-heading h2 span,.card-type,.card-progress-label,.page-footer,.detail-kicker,.detail-score span,.track-heading,.track-num,.detail-actions span,.auth-kicker,.auth-field,.nav-count,.disc-label{font-size:10px!important}

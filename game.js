@@ -118,7 +118,6 @@ function resetPasswordVisibility() {
     ['confirm-new-password', 'confirm-new-password-toggle', 'confirmed password']
   ].forEach(([inputId, toggleId, label]) => {
     $(`#${inputId}`).type = 'password';
-    $(`#${toggleId}`).textContent = 'Show';
     $(`#${toggleId}`).setAttribute('aria-label', `Show ${label}`);
     $(`#${toggleId}`).setAttribute('aria-pressed', 'false');
   });
@@ -130,7 +129,6 @@ function bindPasswordToggle(inputId, toggleId, label) {
     const toggle = $(`#${toggleId}`);
     const show = password.type === 'password';
     password.type = show ? 'text' : 'password';
-    toggle.textContent = show ? 'Hide' : 'Show';
     toggle.setAttribute('aria-label', `${show ? 'Hide' : 'Show'} ${label}`);
     toggle.setAttribute('aria-pressed', String(show));
   });

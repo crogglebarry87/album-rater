@@ -7,8 +7,10 @@ let activePage = 'shelf';
 let activeFilter = 'all';
 let currentRecordId = null;
 let searchMatches = [];
+let searchArtistMatches = [];
 let searchTimer = null;
 let searchRequestId = 0;
+let artistRequestId = 0;
 let supabaseClient = null;
 let currentUser = null;
 let activeStorageKey = STORAGE_KEY;
@@ -231,6 +233,12 @@ async function searchAlbums(query) {
   return (data.results || []).filter(item => item.collectionId && item.collectionName);
 }
 
+async function searchArtists(query) {
+  const params = new URLSearchParams({term: query, entity: 'musicArtist', media: 'music', limit: '12', country: 'us'});
+  const data = await requestCatalog(`${API}/search?${params}`);
+  return (data.results || []).filter(item => item.artistId && item.artistName);
+}
+
 function releaseType(item) {
   const tracks = Number(item.trackCount);
   if (tracks <= 1) return 'SINGLE';
@@ -248,6 +256,10 @@ function resultMarkup(album) {
   </article>`;
 }
 
+function artistResultMarkup(artist) {
+  return `<button class="artist-result" type="button" data-artist-id="${artist.artistId}"><span class="artist-result-mark" aria-hidden="true">♫</span><span class="artist-result-info"><span class="artist-result-name">${escapeHTML(artist.artistName)}</span><span class="artist-result-meta">${escapeHTML(artist.primaryGenreName || 'Artist')}</span></span><span class="artist-result-arrow" aria-hidden="true">↗</span></button>`;
+}
+
 function showMessage(text, kind = '') {
   const node = $('#search-message');
   node.textContent = text;
@@ -260,10 +272,18 @@ async function performSearch(query, requestId) {
   button.querySelector('span').textContent = 'Searching…';
   showMessage('Looking through the catalog…');
   try {
-    const albums = await searchAlbums(query);
+    const [albums, artists] = await Promise.all([searchAlbums(query), searchArtists(query)]);
     if (requestId !== searchRequestId || query !== $('#search-input').value.trim()) return;
     searchMatches = albums;
-    showMessage(albums.length ? `${albums.length} records found` : 'No records found. Try another album or artist.');
+    searchArtistMatches = artists;
+    const summary = [
+      artists.length && `${artists.length} artist${artists.length === 1 ? '' : 's'}`,
+      albums.length && `${albums.length} record${albums.length === 1 ? '' : 's'}`
+    ].filter(Boolean).join(' and ');
+    showMessage(summary ? `${summary} found` : 'No matches found. Try another album or artist.');
+    $('#artist-results-section').hidden = artists.length === 0;
+    $('#records-heading').hidden = albums.length === 0;
+    $('#artist-results').innerHTML = artists.slice(0, 8).map(artistResultMarkup).join('');
     $('#search-results').innerHTML = albums.slice(0, 12).map(resultMarkup).join('');
   } catch (error) {
     if (requestId === searchRequestId) showMessage(`${error.message} Check your connection or try again later.`, 'error');
@@ -283,7 +303,11 @@ function scheduleSearch() {
   const query = $('#search-input').value.trim();
   const requestId = ++searchRequestId;
   searchMatches = [];
+  searchArtistMatches = [];
   $('#search-results').innerHTML = '';
+  $('#artist-results').innerHTML = '';
+  $('#artist-results-section').hidden = true;
+  $('#records-heading').hidden = true;
   if (!query) { showMessage(''); return; }
   if (query.length < 2) { showMessage('Type at least 2 characters to search.'); return; }
   searchTimer = setTimeout(() => performSearch(query, requestId), 300);
@@ -296,15 +320,19 @@ function onSearch(event) {
   if (!query) { showMessage('Type an album or artist to get started.'); return; }
   const requestId = ++searchRequestId;
   searchMatches = [];
+  searchArtistMatches = [];
   $('#search-results').innerHTML = '';
+  $('#artist-results').innerHTML = '';
+  $('#artist-results-section').hidden = true;
+  $('#records-heading').hidden = true;
   performSearch(query, requestId);
 }
 
-async function addAlbum(collectionId) {
+async function addAlbum(collectionId, sourceButton = null) {
   if (records.some(record => String(record.id) === String(collectionId))) return;
   const album = searchMatches.find(item => String(item.collectionId) === String(collectionId));
   if (!album) return;
-  const button = $(`[data-add="${collectionId}"]`);
+  const button = sourceButton || $(`[data-add="${collectionId}"]`);
   if (button) { button.disabled = true; button.textContent = 'Adding…'; }
   try {
     const tracks = await lookupTracks(collectionId);
@@ -321,11 +349,13 @@ async function addAlbum(collectionId) {
     records.unshift(record);
     saveRecords();
     showMessage(`Added “${record.title}” to your shelf.`);
-    const resultButton = $(`[data-add="${collectionId}"]`);
+    const resultButton = sourceButton || $(`[data-add="${collectionId}"]`);
     if (resultButton) { resultButton.disabled = true; resultButton.textContent = 'On shelf'; }
   } catch (error) {
     if (button) { button.disabled = false; button.textContent = '+ Add'; }
-    showMessage(`Couldn't load this record's tracks. ${error.message}`, 'error');
+    const message = `Couldn't load this record's tracks. ${error.message}`;
+    if (activePage === 'artist') $('#artist-message').textContent = message;
+    else showMessage(message, 'error');
   }
 }
 
@@ -344,7 +374,7 @@ function renderLibrary() {
   const grid = $('#album-grid');
   $('#all-count').textContent = records.length;
   const names = {all: 'All records', rated: 'Rated', unrated: 'In progress'};
-  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : names[activeFilter]) : 'Find music';
+  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : names[activeFilter]) : activePage === 'artist' ? $('#artist-page-name').textContent : 'Find music';
   $('#library-title').childNodes[0].textContent = activeFilter === 'all' ? 'On your shelf ' : names[activeFilter] + ' ';
   let visible = records.filter(record => {
     const info = scoreInfo(record);
@@ -374,11 +404,45 @@ function renderLibrary() {
 
 function setPage(page) {
   activePage = page === 'discover' ? 'discover' : 'shelf';
+  artistRequestId++;
   $('#shelf-page').hidden = activePage !== 'shelf';
   $('#discover-page').hidden = activePage !== 'discover';
-  document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === activePage));
+  $('#artist-page').hidden = true;
+  document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === (activePage === 'artist' ? 'discover' : activePage)));
   $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : {rated: 'Rated', unrated: 'In progress'}[activeFilter]) : 'Find music';
   window.scrollTo(0, 0);
+}
+
+async function openArtist(artistId) {
+  const artist = searchArtistMatches.find(item => String(item.artistId) === String(artistId));
+  if (!artist) return;
+  const requestId = ++artistRequestId;
+  activePage = 'artist';
+  $('#shelf-page').hidden = true;
+  $('#discover-page').hidden = true;
+  $('#artist-page').hidden = false;
+  document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === 'discover'));
+  $('#artist-page-name').textContent = artist.artistName;
+  $('#artist-page-meta').textContent = artist.primaryGenreName || 'Artist';
+  $('#view-name').textContent = artist.artistName;
+  $('#artist-message').textContent = 'Loading discography…';
+  $('#artist-discography').innerHTML = '';
+  window.scrollTo(0, 0);
+  try {
+    const params = new URLSearchParams({id: String(artist.artistId), entity: 'album', limit: '200', country: 'us'});
+    const data = await requestCatalog(`${API}/lookup?${params}`);
+    if (requestId !== artistRequestId) return;
+    const artistInfo = (data.results || []).find(item => item.wrapperType === 'artist');
+    const releases = (data.results || []).filter(item => item.collectionId && item.collectionName);
+    const uniqueReleases = [...new Map(releases.map(item => [item.collectionId, item])).values()]
+      .sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || ''));
+    searchMatches = [...searchMatches.filter(item => !uniqueReleases.some(release => release.collectionId === item.collectionId)), ...uniqueReleases];
+    $('#artist-page-meta').textContent = [artistInfo?.primaryGenreName || artist.primaryGenreName, `${uniqueReleases.length} releases`].filter(Boolean).join(' · ');
+    $('#artist-message').textContent = uniqueReleases.length ? 'DISCOGRAPHY' : 'No releases found for this artist.';
+    $('#artist-discography').innerHTML = uniqueReleases.map(resultMarkup).join('');
+  } catch (error) {
+    if (requestId === artistRequestId) $('#artist-message').textContent = `${error.message} Check your connection and try again.`;
+  }
 }
 
 function detailMarkup(record) {
@@ -424,7 +488,16 @@ $('#search-form').addEventListener('submit', onSearch);
 $('#search-input').addEventListener('input', scheduleSearch);
 $('#search-results').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
-  if (button) addAlbum(button.dataset.add);
+  if (button) addAlbum(button.dataset.add, button);
+});
+$('#artist-results').addEventListener('click', event => {
+  const button = event.target.closest('[data-artist-id]');
+  if (button) openArtist(button.dataset.artistId);
+});
+$('#artist-back').addEventListener('click', () => setPage('discover'));
+$('#artist-discography').addEventListener('click', event => {
+  const button = event.target.closest('[data-add]');
+  if (button) addAlbum(button.dataset.add, button);
 });
 $('#album-grid').addEventListener('click', event => {
   const card = event.target.closest('[data-open]');

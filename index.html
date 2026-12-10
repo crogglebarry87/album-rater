@@ -60,8 +60,20 @@
         </form>
         <div class="search-hint">Albums, EPs, and singles appear as you type.</div>
         <div id="search-message" class="search-message" aria-live="polite"></div>
+        <div class="artist-results-section" id="artist-results-section" hidden><div class="results-subheading">ARTISTS</div><div class="artist-results" id="artist-results"></div></div>
+        <div class="results-subheading records-subheading" id="records-heading" hidden>ALBUMS, EPs &amp; SINGLES</div>
         <div id="search-results" class="search-results" aria-live="polite"></div>
       </section>
+      </div>
+      <div class="page-view" id="artist-page" hidden>
+        <section class="artist-discography-section">
+          <button class="artist-back" id="artist-back" type="button">← BACK TO FIND MUSIC</button>
+          <div class="artist-page-kicker">ARTIST DISCOGRAPHY</div>
+          <h1 id="artist-page-name">Artist</h1>
+          <p class="artist-page-meta" id="artist-page-meta"></p>
+          <div class="search-message" id="artist-message" aria-live="polite"></div>
+          <div class="search-results" id="artist-discography"></div>
+        </section>
       </div>
       <footer class="page-footer"><span>SIDE A <i>·</i> LISTEN CLOSELY</span><span>YOUR RATINGS ARE SAVED ON THIS DEVICE</span></footer>
     </main>

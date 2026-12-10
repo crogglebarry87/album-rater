@@ -179,10 +179,14 @@ function trackPlaybackLink(record, track) {
   const trackParts = catalogEntityParts(track.id, sourceProvider);
   const albumParts = catalogEntityParts(record.id, sourceProvider);
   const service = playbackProvider === 'apple' ? 'Apple Music' : 'Spotify';
-  const query = `${track.name || ''} ${track.artist || record.artist || ''}`.trim();
+  const query = [track.name, track.artist || record.artist, record.title]
+    .filter(Boolean)
+    .join(' ');
   const appleSearchUrl = `https://music.apple.com/us/search?term=${encodeURIComponent(query)}`;
   const url = playbackProvider === 'spotify'
-    ? `spotify:search:${encodeURIComponent(query).replace(/%20/g, '+')}`
+    ? trackParts.provider === 'spotify'
+      ? `https://open.spotify.com/track/${encodeURIComponent(trackParts.id)}`
+      : `https://open.spotify.com/search/${encodeURIComponent(query)}`
     : trackParts.provider === 'spotify' || albumParts.provider === 'spotify'
       ? appleSearchUrl
       : `https://music.apple.com/us/album/${encodeURIComponent(albumParts.id)}?i=${encodeURIComponent(trackParts.id)}`;

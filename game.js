@@ -1053,7 +1053,7 @@ function statsOptionsMarkup() {
 }
 
 function statsOptionListMarkup(options) {
-  return options.map(option => '<option value="' + escapeAttr(option.label) + '"></option>').join('');
+  return options.map(option => '<option value="' + escapeAttr(option.value) + '">' + escapeHTML(option.label) + '</option>').join('');
 }
 
 function statsEntityData(selection, artists, releases) {
@@ -1176,21 +1176,24 @@ function ratingDistributionMarkup(series, chartType) {
 }
 
 function renderStats() {
-  const entityInput = $('#stats-entity-search');
-  if (!entityInput) return;
+  const entitySelect = $('#stats-entity-search');
+  if (!entitySelect) return;
   const {artists, releases, options} = statsOptionsMarkup();
   if (!options.some(option => option.value === statsSelection)) statsSelection = options[0]?.value || '';
-  entityInput.disabled = !options.length;
-  entityInput.value = options.find(option => option.value === statsSelection)?.label || '';
-  $('#stats-entity-options').innerHTML = statsOptionListMarkup(options);
+  entitySelect.innerHTML = options.length ? statsOptionListMarkup(options) : '<option value="">No saved artists or releases</option>';
+  entitySelect.disabled = !options.length;
+  entitySelect.value = statsSelection;
+  syncSearchSelect(entitySelect);
   statsComparisons = statsComparisons.filter(value => value !== statsSelection && options.some(option => option.value === value));
   const comparisonOptions = statsComparisons.length < STATS_MAX_COMPARISONS
     ? options.filter(option => option.value !== statsSelection && !statsComparisons.includes(option.value))
     : [];
-  $('#stats-compare-search').disabled = !comparisonOptions.length;
-  $('#stats-compare-search').placeholder = statsComparisons.length >= STATS_MAX_COMPARISONS ? 'Remove one to compare more' : 'Search to add a comparison';
-  $('#stats-compare-options').innerHTML = statsOptionListMarkup(comparisonOptions);
-  $('#stats-compare-search').value = '';
+  const compareSelect = $('#stats-compare-search');
+  const comparePrompt = statsComparisons.length >= STATS_MAX_COMPARISONS ? 'Remove one to compare more' : comparisonOptions.length ? 'Choose a comparison' : 'No available comparisons';
+  compareSelect.innerHTML = '<option value="">' + escapeHTML(comparePrompt) + '</option>' + statsOptionListMarkup(comparisonOptions);
+  compareSelect.value = '';
+  compareSelect.disabled = !comparisonOptions.length;
+  syncSearchSelect(compareSelect);
   $('#stats-comparisons').innerHTML = statsComparisons.map((value, index) => {
     const option = options.find(item => item.value === value);
     return option ? '<button class="stats-comparison-chip" type="button" data-remove-stats-comparison="' +
@@ -2792,17 +2795,17 @@ $('#filter-select').addEventListener('change', event => {
 });
 $('#stats-entity-search').addEventListener('change', event => {
   const {options} = statsOptionsMarkup();
-  const selected = options.find(option => option.label === event.target.value);
-  if (!selected) { renderStats(); return; }
+  const selected = options.find(option => option.value === event.target.value);
+  if (!selected) return;
   statsSelection = selected.value;
   renderStats();
 });
-$('#stats-entity-search').addEventListener('focus', event => event.target.select());
 $('#stats-compare-search').addEventListener('change', event => {
   const {options} = statsOptionsMarkup();
-  const selected = options.find(option => option.label === event.target.value);
+  const selected = options.find(option => option.value === event.target.value);
   if (!selected || selected.value === statsSelection || statsComparisons.includes(selected.value) || statsComparisons.length >= STATS_MAX_COMPARISONS) {
     event.target.value = '';
+    syncSearchSelect(event.target);
     return;
   }
   statsComparisons.push(selected.value);

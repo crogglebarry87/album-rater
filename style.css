@@ -429,6 +429,7 @@ html[data-theme="dark"] .remove-button.add-record-button{color:var(--green)}
 .stats-comparison-chip{max-width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:99px;background:var(--surface-raised);color:var(--ink);font:10px var(--sans);cursor:pointer}
 .stats-comparison-chip span{margin-left:4px;color:var(--muted)}
 .stats-chart{display:block;width:100%;height:auto;margin-top:15px;overflow:visible;border-bottom:0}
+.stats-chart.stats-chart-bar{background:var(--surface-raised);border-radius:4px}
 .stats-chart-gridline{stroke:var(--line);stroke-width:1;stroke-dasharray:3 5}
 .stats-chart-bar{stroke:none}
 .stats-chart-line{fill:none;stroke:var(--series-color);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}

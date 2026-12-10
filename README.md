@@ -7,7 +7,7 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 - Search the music catalog by album or artist as you type, including singles, EPs, and albums.
 - Save singles, EPs, and albums to your shelf.
 - Use separate Record shelf and Find music pages from the sidebar; the shelf opens by default.
-- Rate each track by typing a number from 1 to 10, with up to two decimal places. Clear a score by deleting the number.
+- Rate each track from 1 to 10 with up to two decimal places; the rating arrows change by 1. Clear a score by deleting the number.
 - Close the album or account dialog by clicking outside it.
 - Show or hide your password while signing in or creating an account.
 - See the average of the tracks you have rated so far; unrated tracks are not included.

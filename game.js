@@ -386,7 +386,7 @@ function detailMarkup(record) {
   const tracks = [...(record.tracks || [])].sort((a, b) => a.number - b.number);
   return `<div class="detail-head">${record.artwork ? `<img class="detail-art" src="${escapeAttr(artwork(record.artwork, 320))}" alt="${escapeAttr(record.title)} cover">` : '<div class="detail-art album-fallback">A</div>'}
     <div class="detail-copy"><div class="detail-kicker">${escapeHTML(record.type || 'ALBUM / EP')} ${record.year ? `· ${escapeHTML(record.year)}` : ''}</div><h2>${escapeHTML(record.title)}</h2><p>${escapeHTML(record.artist)} · ${tracks.length} tracks</p><div class="detail-score"><strong>${formatAverage(info.average)}</strong><span>/ 10${info.count ? ` · ${info.count} of ${info.total} rated` : ' · no tracks rated yet'}</span></div></div></div>
-    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><span>TYPE SCORE · 1–10</span></div><div class="track-list">${tracks.map((track, index) => `<div class="track-row"><span class="track-num">${String(index + 1).padStart(2, '0')}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="rating-entry"><input class="rating-number" data-rating-input="${track.id}" type="number" min="1" max="10" step="0.01" inputmode="decimal" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10, up to two decimal places"></div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
+    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><span>TYPE SCORE · 1–10</span></div><div class="track-list">${tracks.map((track, index) => `<div class="track-row"><span class="track-num">${String(index + 1).padStart(2, '0')}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="rating-entry"><input class="rating-number" data-rating-input="${track.id}" type="number" min="1" max="10" step="1" inputmode="decimal" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10, up to two decimal places; arrows change by 1"></div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
     <div class="detail-actions"><span>AVERAGE USES TRACKS YOU’VE RATED</span><button class="remove-button" data-remove="${record.id}">Remove from shelf</button></div>`;
 }
 
@@ -446,14 +446,10 @@ $('#dialog-content').addEventListener('change', event => {
   if (!value) { setRating(input.dataset.ratingInput, null); return; }
   const score = Number(value);
   const decimalPlaces = value.split('.')[1]?.length || 0;
-  if (decimalPlaces > 2) {
-    input.setCustomValidity('Use no more than two decimal places.');
+  if (decimalPlaces > 2 || !Number.isFinite(score) || score < 1 || score > 10) {
+    input.setCustomValidity('Enter a score from 1 to 10 with no more than two decimal places.');
     input.reportValidity();
     input.setCustomValidity('');
-    input.value = input.defaultValue;
-    return;
-  }
-  if (!input.reportValidity() || !Number.isFinite(score) || score < 1 || score > 10) {
     input.value = input.defaultValue;
     return;
   }

@@ -70,6 +70,8 @@ let statsSelection = '';
 let statsComparisons = [];
 let statsChartType = 'bar';
 const STATS_MAX_COMPARISONS = 5;
+let songMatchup = null;
+const songMatchupHistory = new Map();
 let activeFilter = 'all';
 let shelfRows = loadShelfRows();
 let activeShelfFilterRowId = null;
@@ -1565,7 +1567,7 @@ function recordMarkup(record) {
 function renderLibrary() {
   $('#all-count').textContent = records.length;
   const names = {all: 'All records', rated: 'Rated', unrated: 'In progress'};
-  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : names[activeFilter]) : activePage === 'artist' ? $('#artist-page-name').textContent : activePage === 'stats' ? 'Stats' : 'Find music';
+  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : names[activeFilter]) : activePage === 'artist' ? $('#artist-page-name').textContent : activePage === 'stats' ? 'Stats' : activePage === 'matchup' ? 'Compare songs' : 'Find music';
   $('#library-title').childNodes[0].textContent = activeFilter === 'all' ? 'On your shelf ' : names[activeFilter] + ' ';
   let visible = records.filter(record => {
     const info = scoreInfo(record);
@@ -1589,16 +1591,111 @@ function renderLibrary() {
 }
 
 function setPage(page) {
-  activePage = ['discover', 'stats'].includes(page) ? page : 'shelf';
+  activePage = ['discover', 'stats', 'matchup'].includes(page) ? page : 'shelf';
   artistRequestId++;
   $('#shelf-page').hidden = activePage !== 'shelf';
   $('#discover-page').hidden = activePage !== 'discover';
   $('#stats-page').hidden = activePage !== 'stats';
+  $('#matchup-page').hidden = activePage !== 'matchup';
   $('#artist-page').hidden = true;
   document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === activePage));
-  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : {rated: 'Rated', unrated: 'In progress'}[activeFilter]) : activePage === 'stats' ? 'Stats' : 'Find music';
+  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : {rated: 'Rated', unrated: 'In progress'}[activeFilter]) : activePage === 'stats' ? 'Stats' : activePage === 'matchup' ? 'Compare songs' : 'Find music';
   if (activePage === 'stats') renderStats();
+  if (activePage === 'matchup') chooseSongMatchup();
   window.scrollTo(0, 0);
+}
+
+function ratedShelfSongs() {
+  return records.flatMap(record => (record.tracks || [])
+    .filter(track => Number.isFinite(Number(track.rating)) && Number(track.rating) >= 1 && Number(track.rating) <= 10)
+    .map(track => ({key: `${record.id}:${track.id}`, recordId: String(record.id), trackId: String(track.id), name: track.name, artist: record.artist, release: record.title, artwork: record.artwork, rating: Number(track.rating)})));
+}
+
+function matchupPairKey(first, second) {
+  return [first.key, second.key].sort().join('::');
+}
+
+function matchupSongCard(song, choice, adjustment) {
+  const amount = adjustment.toFixed(2).replace(/0$/, '').replace(/\.$/, '');
+  return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><h2>${escapeHTML(song.name)}</h2><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${amount}</small></button></article>`;
+}
+
+function renderSongMatchup(message = '') {
+  const container = $('#song-matchup');
+  if (!songMatchup) {
+    container.innerHTML = `<div class="matchup-empty">${escapeHTML(message || 'Rate at least two songs on your shelf to start comparing.')}</div>`;
+    return;
+  }
+  const [first, second] = songMatchup.songs;
+  container.innerHTML = `${matchupSongCard(first, 0, songMatchup.adjustment)}<div class="matchup-versus" aria-hidden="true">VS</div>${matchupSongCard(second, 1, songMatchup.adjustment)}`;
+}
+
+function chooseSongMatchup() {
+  const songs = ratedShelfSongs();
+  if (songs.length < 2) {
+    songMatchup = null;
+    renderSongMatchup();
+    return;
+  }
+  let pair = null;
+  for (let attempt = 0; attempt < Math.min(30, songs.length * 2); attempt++) {
+    const first = songs[Math.floor(Math.random() * songs.length)];
+    const nearby = songs.filter(song => song.key !== first.key && Math.abs(song.rating - first.rating) <= 1);
+    if (nearby.length) { pair = [first, nearby[Math.floor(Math.random() * nearby.length)]]; break; }
+  }
+  if (!pair) {
+    const sorted = [...songs].sort((a, b) => a.rating - b.rating);
+    const nearby = [];
+    for (let index = 1; index < sorted.length; index++) {
+      if (sorted[index].rating - sorted[index - 1].rating <= 1) nearby.push([sorted[index - 1], sorted[index]]);
+    }
+    pair = nearby.length ? nearby[Math.floor(Math.random() * nearby.length)] : null;
+  }
+  if (!pair) {
+    songMatchup = null;
+    renderSongMatchup('There are not two rated songs close enough to compare yet. Rate more songs or adjust a few ratings first.');
+    return;
+  }
+  pair.sort((a, b) => a.key.localeCompare(b.key));
+  const key = matchupPairKey(pair[0], pair[1]);
+  const prior = songMatchupHistory.get(key);
+  const unchanged = prior && prior.firstRating === pair[0].rating && prior.secondRating === pair[1].rating;
+  const adjustment = unchanged ? Math.max(0.01, Math.round(prior.adjustment * 50) / 100) : 0.1;
+  songMatchupHistory.set(key, {firstRating: pair[0].rating, secondRating: pair[1].rating, adjustment});
+  songMatchup = {key, songs: pair, adjustment};
+  renderSongMatchup();
+}
+
+function writeSavedTrackRating(song, rating) {
+  const record = records.find(item => String(item.id) === song.recordId);
+  if (!record) return false;
+  const edition = releaseEditions(record).find(item => (item.tracks || []).some(track => String(track.id) === song.trackId));
+  const track = edition?.tracks.find(item => String(item.id) === song.trackId);
+  if (!track) return false;
+  track.rating = rating;
+  const key = trackMatchKey(track);
+  for (const otherEdition of releaseEditions(record)) {
+    if (otherEdition === edition) continue;
+    for (const otherTrack of otherEdition.tracks || []) {
+      if (trackMatchKey(otherTrack) === key) otherTrack.rating = rating;
+    }
+  }
+  return true;
+}
+
+function applySongMatchupChoice(choice) {
+  if (!songMatchup) return;
+  const winner = songMatchup.songs[choice];
+  const loser = songMatchup.songs[choice === 0 ? 1 : 0];
+  if (!winner || !loser) return;
+  const amount = songMatchup.adjustment;
+  const nudge = value => Math.max(1, Math.min(10, Math.round(value * 100) / 100));
+  const winnerRating = nudge(winner.rating + amount);
+  const loserRating = nudge(loser.rating - amount);
+  if (writeSavedTrackRating(winner, winnerRating) && writeSavedTrackRating(loser, loserRating)) {
+    saveRecords();
+    chooseSongMatchup();
+  }
 }
 
 async function openArtist(artistOrId, returnPage = activePage) {
@@ -1613,6 +1710,7 @@ async function openArtist(artistOrId, returnPage = activePage) {
   $('#shelf-page').hidden = true;
   $('#discover-page').hidden = true;
   $('#stats-page').hidden = true;
+  $('#matchup-page').hidden = true;
   $('#artist-page').hidden = false;
   document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === 'discover'));
   $('#artist-page-name').textContent = artist.artistName;
@@ -1823,14 +1921,7 @@ function setRating(trackId, rating) {
   const edition = activeReleaseEdition(record);
   const track = (edition.tracks || []).find(item => String(item.id) === String(trackId));
   if (!track) return;
-  track.rating = rating == null ? null : Number(rating);
-  const key = trackMatchKey(track);
-  for (const otherEdition of releaseEditions(record)) {
-    if (otherEdition === edition) continue;
-    for (const otherTrack of otherEdition.tracks || []) {
-      if (trackMatchKey(otherTrack) === key) otherTrack.rating = track.rating;
-    }
-  }
+  writeSavedTrackRating({recordId: String(record.id), trackId: String(track.id)}, rating == null ? null : Number(rating));
   saveRecords();
 }
 
@@ -2288,6 +2379,11 @@ document.querySelector('.page-nav').addEventListener('click', event => {
   if (!button) return;
   setPage(button.dataset.page);
 });
+$('#song-matchup').addEventListener('click', event => {
+  const choice = event.target.closest('[data-song-matchup-choice]');
+  if (choice) applySongMatchupChoice(Number(choice.dataset.songMatchupChoice));
+});
+$('#new-song-matchup').addEventListener('click', chooseSongMatchup);
 
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
 applyTheme(document.documentElement.dataset.theme || 'dark', false);

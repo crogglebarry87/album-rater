@@ -5,7 +5,7 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 ## Features
 
 - Search the music catalog by album or artist as you type, including singles, EPs, and albums.
-- Open an artist result to browse their discography and add releases directly to your shelf.
+- See artist profile pictures in search results and on their discography page. Open an artist result to browse their releases and add them directly to your shelf.
 - Save singles, EPs, and albums to your shelf.
 - Use separate Record shelf and Find music pages from the sidebar; the shelf opens by default.
 - Rate each track from 1 to 10 with up to two decimal places; the rating arrows change by 1. Clear a score by deleting the number.
@@ -22,7 +22,7 @@ EP labels are inferred from track count (six tracks or fewer), so some short alb
 
 ## Run it
 
-Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection and use Apple's public iTunes Search API with its callback response for browser compatibility.
+Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection and use Apple's public iTunes Search API with its callback response for browser compatibility. Artist pictures come from Deezer's public artist search results.
 
 ## Accounts and cloud sync
 

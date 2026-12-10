@@ -2,6 +2,7 @@ const STORAGE_KEY = 'side-a-records-v1';
 const THEME_KEY = 'side-a-theme-v1';
 const COLLECTION_TABLE = 'side_a_collections';
 const API = 'https://itunes.apple.com';
+const DEEZER_API = 'https://api.deezer.com';
 let records = loadRecords();
 let activePage = 'shelf';
 let activeFilter = 'all';
@@ -11,6 +12,8 @@ let searchArtistMatches = [];
 let searchTimer = null;
 let searchRequestId = 0;
 let artistRequestId = 0;
+const artistPictureCache = new Map();
+const deezerArtistSearchCache = new Map();
 let supabaseClient = null;
 let currentUser = null;
 let activeStorageKey = STORAGE_KEY;
@@ -239,6 +242,100 @@ async function searchArtists(query) {
   return (data.results || []).filter(item => item.artistId && item.artistName);
 }
 
+function normalizeArtistName(name) {
+  return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function requestDeezerArtists(query) {
+  const key = normalizeArtistName(query);
+  if (deezerArtistSearchCache.has(key)) return deezerArtistSearchCache.get(key);
+  const request = new Promise((resolve, reject) => {
+    const callback = `sideADeezer_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const script = document.createElement('script');
+    const params = new URLSearchParams({q: query, output: 'jsonp', callback});
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timeout);
+      script.remove();
+      delete window[callback];
+    };
+    const finish = (handler, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      handler(value);
+    };
+    const timeout = setTimeout(() => finish(reject, new Error('Artist photos took too long to load.')), 12000);
+    window[callback] = data => {
+      if (data?.error) finish(reject, new Error(data.error.message || 'Artist photos could not be loaded.'));
+      else finish(resolve, Array.isArray(data?.data) ? data.data : []);
+    };
+    script.onerror = () => finish(reject, new Error('Artist photos could not be reached.'));
+    script.src = `${DEEZER_API}/search/artist?${params}`;
+    document.head.appendChild(script);
+  }).catch(error => {
+    deezerArtistSearchCache.delete(key);
+    throw error;
+  });
+  deezerArtistSearchCache.set(key, request);
+  return request;
+}
+
+function matchDeezerArtist(artistName, results) {
+  const target = normalizeArtistName(artistName);
+  return results.find(item => normalizeArtistName(item.name) === target) ||
+    results.find(item => {
+      const candidate = normalizeArtistName(item.name);
+      return candidate.length > 2 && target.length > 2 && (candidate.startsWith(target) || target.startsWith(candidate));
+    });
+}
+
+function artistPictureUrl(artist) {
+  return artist?.picture_xl || artist?.picture_big || artist?.picture_medium || artist?.picture;
+}
+
+function applyArtistPicture(container, url) {
+  if (!container || !url) return;
+  const image = $('img', container);
+  if (!image) return;
+  image.onload = () => container.classList.add('has-image');
+  image.onerror = () => container.classList.remove('has-image');
+  image.src = url;
+  if (image.complete && image.naturalWidth) container.classList.add('has-image');
+}
+
+async function loadSearchArtistPictures(query, artists, requestId) {
+  if (!artists.length) return;
+  try {
+    const deezerArtists = await requestDeezerArtists(query);
+    if (requestId !== searchRequestId) return;
+    artists.forEach(artist => {
+      const match = matchDeezerArtist(artist.artistName, deezerArtists);
+      const url = artistPictureUrl(match);
+      if (!url) return;
+      artistPictureCache.set(normalizeArtistName(artist.artistName), url);
+      const button = [...$('#artist-results').querySelectorAll('[data-artist-id]')]
+        .find(node => node.dataset.artistId === String(artist.artistId));
+      if (button) applyArtistPicture($('.artist-result-avatar', button), url);
+    });
+  } catch { /* Artist names remain available with their initials if pictures fail. */ }
+}
+
+function loadArtistPagePicture(artist, requestId) {
+  const key = normalizeArtistName(artist.artistName);
+  const cached = artistPictureCache.get(key);
+  if (artistPictureCache.has(key)) {
+    if (cached) applyArtistPicture($('#artist-page-avatar'), cached);
+    return;
+  }
+  requestDeezerArtists(artist.artistName).then(results => {
+    if (requestId !== artistRequestId) return;
+    const url = artistPictureUrl(matchDeezerArtist(artist.artistName, results));
+    artistPictureCache.set(key, url || null);
+    if (url) applyArtistPicture($('#artist-page-avatar'), url);
+  }).catch(() => {});
+}
+
 function releaseType(item) {
   const tracks = Number(item.trackCount);
   if (tracks <= 1) return 'SINGLE';
@@ -257,7 +354,8 @@ function resultMarkup(album) {
 }
 
 function artistResultMarkup(artist) {
-  return `<button class="artist-result" type="button" data-artist-id="${artist.artistId}"><span class="artist-result-mark" aria-hidden="true">♫</span><span class="artist-result-info"><span class="artist-result-name">${escapeHTML(artist.artistName)}</span><span class="artist-result-meta">${escapeHTML(artist.primaryGenreName || 'Artist')}</span></span><span class="artist-result-arrow" aria-hidden="true">↗</span></button>`;
+  const initial = [...artist.artistName][0] || '♫';
+  return `<button class="artist-result" type="button" data-artist-id="${artist.artistId}"><span class="artist-result-avatar" aria-hidden="true"><span>${escapeHTML(initial)}</span><img alt="" loading="lazy"></span><span class="artist-result-info"><span class="artist-result-name">${escapeHTML(artist.artistName)}</span><span class="artist-result-meta">${escapeHTML(artist.primaryGenreName || 'Artist')}</span></span><span class="artist-result-arrow" aria-hidden="true">↗</span></button>`;
 }
 
 function showMessage(text, kind = '') {
@@ -285,6 +383,7 @@ async function performSearch(query, requestId) {
     $('#records-heading').hidden = albums.length === 0;
     $('#artist-results').innerHTML = artists.slice(0, 8).map(artistResultMarkup).join('');
     $('#search-results').innerHTML = albums.slice(0, 12).map(resultMarkup).join('');
+    loadSearchArtistPictures(query, artists.slice(0, 8), requestId);
   } catch (error) {
     if (requestId === searchRequestId) showMessage(`${error.message} Check your connection or try again later.`, 'error');
   } finally {
@@ -424,6 +523,10 @@ async function openArtist(artistId) {
   document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === 'discover'));
   $('#artist-page-name').textContent = artist.artistName;
   $('#artist-page-meta').textContent = artist.primaryGenreName || 'Artist';
+  $('#artist-page-avatar').classList.remove('has-image');
+  $('#artist-page-initial').textContent = [...artist.artistName][0] || '♫';
+  $('#artist-page-image').removeAttribute('src');
+  loadArtistPagePicture(artist, requestId);
   $('#view-name').textContent = artist.artistName;
   $('#artist-message').textContent = 'Loading discography…';
   $('#artist-discography').innerHTML = '';

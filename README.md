@@ -18,7 +18,7 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 - Show or hide your password while signing in or creating an account.
 - See the average of the tracks you have rated so far; unrated tracks are not included.
 - Filter your shelf by all records, rated records, or records still in progress. Sort by date added, title, artist, or average score.
-- Use dark mode by default, switch to light mode with the header toggle, and keep your choice in this browser.
+- Open Settings to choose dark or light appearance and a Forest, Ocean, Berry, or Amber color theme; your choices stay in this browser.
 - Keep the library header visible while scrolling.
 - Keep small interface text at a minimum of 10 px.
 - Keep your shelf and ratings in this browser using local storage, or connect an account to sync them across devices.

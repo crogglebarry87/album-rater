@@ -1,6 +1,8 @@
 const STORAGE_KEY = 'side-a-records-v1';
 const ARTIST_STORAGE_KEY = 'side-a-artists-v1';
 const THEME_KEY = 'side-a-theme-v1';
+const ACCENT_KEY = 'side-a-accent-v1';
+const ACCENT_THEMES = ['forest', 'ocean', 'berry', 'amber'];
 const COLLECTION_TABLE = 'side_a_collections';
 const API = 'https://itunes.apple.com';
 let records = loadRecords();
@@ -318,15 +320,33 @@ async function deleteAccount() {
 function applyTheme(theme, persist = true) {
   const normalized = theme === 'light' ? 'light' : 'dark';
   document.documentElement.dataset.theme = normalized;
-  const nextTheme = normalized === 'dark' ? 'light' : 'dark';
-  const toggle = $('#theme-toggle');
-  toggle.setAttribute('aria-label', `Switch to ${nextTheme} mode`);
-  $('.theme-label', toggle).textContent = `${nextTheme[0].toUpperCase()}${nextTheme.slice(1)} mode`;
-  $('.theme-icon', toggle).textContent = normalized === 'dark' ? '☼' : '☾';
+  document.querySelectorAll('[data-theme-mode]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.themeMode === normalized));
+  });
   $('meta[name="theme-color"]').content = normalized === 'dark' ? '#141713' : '#f5f2eb';
   if (persist) {
     try { localStorage.setItem(THEME_KEY, normalized); } catch { /* The page still changes theme if storage is unavailable. */ }
   }
+}
+
+function applyAccentTheme(accent, persist = true) {
+  const normalized = ACCENT_THEMES.includes(accent) ? accent : 'forest';
+  document.documentElement.dataset.accent = normalized;
+  document.querySelectorAll('[data-accent-choice]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.accentChoice === normalized));
+  });
+  if (persist) {
+    try { localStorage.setItem(ACCENT_KEY, normalized); } catch { /* The page still changes theme if storage is unavailable. */ }
+  }
+}
+
+function setSettingsOpen(open, returnFocus = false) {
+  const panel = $('#settings-panel');
+  const toggle = $('#settings-toggle');
+  panel.hidden = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+  if (open) $('#settings-close').focus();
+  else if (returnFocus) toggle.focus();
 }
 
 function scoreInfo(record) {
@@ -817,8 +837,24 @@ $('#filter-select').addEventListener('change', event => {
   activeFilter = event.target.value;
   renderLibrary();
 });
-$('#theme-toggle').addEventListener('click', () => {
-  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+$('#settings-toggle').addEventListener('click', () => {
+  setSettingsOpen($('#settings-panel').hidden);
+});
+$('#settings-close').addEventListener('click', () => setSettingsOpen(false, true));
+$('#settings-panel').addEventListener('click', event => {
+  const modeButton = event.target.closest('[data-theme-mode]');
+  if (modeButton) applyTheme(modeButton.dataset.themeMode);
+  const accentButton = event.target.closest('[data-accent-choice]');
+  if (accentButton) applyAccentTheme(accentButton.dataset.accentChoice);
+});
+document.addEventListener('pointerdown', event => {
+  if (!$('#settings-panel').hidden && !$('.settings-wrap').contains(event.target)) setSettingsOpen(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('#settings-panel').hidden) {
+    event.preventDefault();
+    setSettingsOpen(false, true);
+  }
 });
 document.querySelector('.page-nav').addEventListener('click', event => {
   const button = event.target.closest('[data-page]');
@@ -828,5 +864,6 @@ document.querySelector('.page-nav').addEventListener('click', event => {
 
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
 applyTheme(document.documentElement.dataset.theme || 'dark', false);
+applyAccentTheme(document.documentElement.dataset.accent || 'forest', false);
 renderLibrary();
 initializeAuth();

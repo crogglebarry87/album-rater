@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#141713">
   <title>Side A — your record shelf</title>
-  <script>try { document.documentElement.dataset.theme = localStorage.getItem('side-a-theme-v1') || 'dark'; } catch { document.documentElement.dataset.theme = 'dark'; }</script>
+  <script>(()=>{try{const mode=localStorage.getItem('side-a-theme-v1');const accent=localStorage.getItem('side-a-accent-v1');document.documentElement.dataset.theme=['light','dark'].includes(mode)?mode:'dark';document.documentElement.dataset.accent=['forest','ocean','berry','amber'].includes(accent)?accent:'forest'}catch{document.documentElement.dataset.theme='dark';document.documentElement.dataset.accent='forest'}})()</script>
   <link rel="preconnect" href="https://itunes.apple.com">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="style.css">
@@ -35,7 +35,11 @@
           <input id="search-input" type="search" placeholder="Search albums and artists" autocomplete="off" aria-label="Search albums and artists">
           <button type="submit" id="search-button"><span>Search</span><b>↗</b></button>
         </form>
-        <div class="topbar-actions"><div class="topbar-note"><span class="status-dot"></span> YOUR PERSONAL LISTENING LOG</div><button class="account-button" id="account-button" type="button">Sign in</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode"><span class="theme-icon" aria-hidden="true">☼</span><span class="theme-label">Light mode</span></button></div>
+        <div class="topbar-actions"><div class="topbar-note"><span class="status-dot"></span> YOUR PERSONAL LISTENING LOG</div><button class="account-button" id="account-button" type="button">Sign in</button><div class="settings-wrap"><button class="settings-toggle" id="settings-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-panel"><span class="settings-icon" aria-hidden="true">⚙</span><span>Settings</span></button><section class="settings-panel" id="settings-panel" role="dialog" aria-label="Appearance settings" hidden>
+          <div class="settings-panel-head"><div><h2>Settings</h2><p>Make Side A feel like yours.</p></div><button class="settings-close" id="settings-close" type="button" aria-label="Close settings">×</button></div>
+          <fieldset class="settings-group"><legend>Appearance</legend><div class="appearance-options"><button class="appearance-option" type="button" data-theme-mode="dark" aria-pressed="true"><span aria-hidden="true">◐</span> Dark</button><button class="appearance-option" type="button" data-theme-mode="light" aria-pressed="false"><span aria-hidden="true">☼</span> Light</button></div></fieldset>
+          <fieldset class="settings-group"><legend>Color theme</legend><div class="color-theme-options"><button class="color-theme-option" type="button" data-accent-choice="forest" aria-pressed="true"><span class="theme-swatch forest-swatch" aria-hidden="true"></span><span>Forest</span></button><button class="color-theme-option" type="button" data-accent-choice="ocean" aria-pressed="false"><span class="theme-swatch ocean-swatch" aria-hidden="true"></span><span>Ocean</span></button><button class="color-theme-option" type="button" data-accent-choice="berry" aria-pressed="false"><span class="theme-swatch berry-swatch" aria-hidden="true"></span><span>Berry</span></button><button class="color-theme-option" type="button" data-accent-choice="amber" aria-pressed="false"><span class="theme-swatch amber-swatch" aria-hidden="true"></span><span>Amber</span></button></div></fieldset>
+        </section></div></div>
       </header>
 
       <div class="page-view" id="shelf-page">

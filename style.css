@@ -67,7 +67,9 @@ html[data-theme="light"] .account-button:hover{border-color:#829179}
 .auth-field{display:flex;flex-direction:column;gap:7px;margin-top:13px;color:#73796d;font:9px var(--mono);letter-spacing:.06em}
 #signup-username-field[hidden]{display:none}
 .auth-field input{height:39px;padding:0 10px;border:1px solid #d9d8cf;border-radius:3px;outline:0;background:var(--white);color:var(--ink);font:12px var(--sans);letter-spacing:normal}
+.auth-field select{height:39px;padding:0 10px;border:1px solid #d9d8cf;border-radius:3px;outline:0;background:var(--white);color:var(--ink);font:12px var(--sans);letter-spacing:normal;cursor:pointer}
 .auth-field input:focus{border-color:var(--green)}
+.auth-field select:focus{border-color:var(--green)}
 .auth-field input::placeholder{color:#a2a59a}
 .auth-message{min-height:17px;margin-top:10px;color:#85897d;font-size:10px;line-height:1.45}
 .auth-message.error{color:#bd6c58}.auth-message.success{color:var(--green-dark)}
@@ -83,6 +85,7 @@ html[data-theme="dark"] .auth-card>p,html[data-theme="dark"] .auth-kicker,html[d
 html[data-theme="dark"] .auth-config-note{background:#e49a7612;color:#e4a184;border-color:#895d4c}
 html[data-theme="dark"] .auth-field{color:#bcc2b5}
 html[data-theme="dark"] .auth-field input{border-color:#41483d;background:#20251e;color:#eef0e7}
+html[data-theme="dark"] .auth-field select{border-color:#41483d;background:#20251e;color:#eef0e7}
 html[data-theme="dark"] .auth-field input::placeholder{color:#81887b}
 html[data-theme="dark"] .auth-message.success,html[data-theme="dark"] .auth-switch{color:#adc1a1}
 html[data-theme="dark"] .auth-signout{color:#e4947e;border-color:#895d4c}

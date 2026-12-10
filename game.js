@@ -376,7 +376,6 @@ function updateAuthUI() {
     $('#auth-email-display').textContent = currentUser.email || 'Signed in';
     $('#account-username').value = String(currentUser.user_metadata?.username || '');
     $('#catalog-provider').value = normalizeCatalogProvider(currentUser.user_metadata?.catalog_provider || catalogProvider);
-    syncSearchSelect($('#catalog-provider'));
   } else if (configured) {
     $('#auth-title').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
     $('#auth-description').textContent = authMode === 'signup' ? 'Create an account to keep your shelf and ratings across devices.' : 'Sign in to keep your shelf and ratings with your account.';
@@ -1112,7 +1111,7 @@ function enhanceSearchSelect(select) {
 }
 
 function initializeSearchSelects(root = document) {
-  root.querySelectorAll('select:not([data-search-select="true"])').forEach(enhanceSearchSelect);
+  root.querySelectorAll('select:not([data-search-select="true"]):not([data-native-select])').forEach(enhanceSearchSelect);
 }
 
 document.addEventListener('pointerdown', event => {

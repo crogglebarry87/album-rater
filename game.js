@@ -40,9 +40,10 @@ const SHELF_ROW_TYPES = {
 };
 
 function normalizeShelfRows(parsed) {
-  if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}];
+  if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', title: 'All music', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', title: 'Artists', sortBy: 'recent'}];
   return parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string').map(row => ({
     ...row,
+    title: typeof row.title === 'string' && row.title.trim() ? row.title.trim().slice(0, 60) : SHELF_ROW_TYPES[row.type].title,
     sortBy: (row.type === 'artists' ? ['recent', 'title', 'rating', 'custom'] : ['recent', 'title', 'artist', 'rating', 'custom']).includes(row.sortBy) ? row.sortBy : 'recent',
     customOrder: Array.isArray(row.customOrder) ? row.customOrder.map(String) : [],
     filters: {
@@ -55,9 +56,9 @@ function normalizeShelfRows(parsed) {
 function loadShelfRows() {
   try {
     const stored = localStorage.getItem(SHELF_ROWS_KEY);
-    if (stored === null) return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}];
+    if (stored === null) return [{id: 'all-music', type: 'all', title: 'All music', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', title: 'Artists', sortBy: 'recent'}];
     return normalizeShelfRows(JSON.parse(stored));
-  } catch { return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}]; }
+  } catch { return [{id: 'all-music', type: 'all', title: 'All music', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', title: 'Artists', sortBy: 'recent'}]; }
 }
 
 let records = loadRecords();
@@ -904,7 +905,7 @@ function recordsForShelfRow(row) {
 }
 
 function shelfRowMarkup(row, visibleRecords) {
-  const definition = SHELF_ROW_TYPES[row.type];
+  const definition = {...SHELF_ROW_TYPES[row.type], title: row.title || SHELF_ROW_TYPES[row.type].title};
   const filters = row.filters || {artistKeys: [], releaseIds: []};
   let items = row.type === 'artists'
     ? savedArtists
@@ -961,7 +962,7 @@ function openShelfRowFilter(rowId) {
   if (!row) return;
   activeShelfFilterRowId = row.id;
   const filters = row.filters || {artistKeys: [], releaseIds: []};
-  $('#shelf-filter-title').textContent = `Filter ${SHELF_ROW_TYPES[row.type].title} row`;
+  $('#shelf-filter-title').textContent = `Filter ${row.title || SHELF_ROW_TYPES[row.type].title} row`;
   $('#shelf-filter-artists').innerHTML = '';
   $('#shelf-filter-releases').innerHTML = '';
   if (row.type === 'artists') {
@@ -988,11 +989,26 @@ function openShelfRowFilter(rowId) {
 
 function renderShelfRows(visibleRecords) {
   $('#shelf-rows').innerHTML = shelfRows.map(row => shelfRowMarkup(row, visibleRecords)).join('');
+  $('#shelf-rows').querySelectorAll('[data-shelf-row]').forEach(section => {
+    const row = shelfRows.find(item => item.id === section.dataset.shelfRow);
+    const heading = $('.shelf-row-title h3', section);
+    const count = heading.querySelector('span');
+    const titleInput = document.createElement('input');
+    titleInput.className = 'shelf-row-title-input';
+    titleInput.type = 'text';
+    titleInput.maxLength = 60;
+    titleInput.size = Math.min(Math.max(row.title.length, 7), 28);
+    titleInput.value = row.title;
+    titleInput.dataset.shelfRowTitle = '';
+    titleInput.setAttribute('aria-label', `Title for ${row.title} row`);
+    titleInput.title = 'Edit row title';
+    heading.replaceChildren(titleInput, count);
+  });
 }
 
 function addShelfRow(type) {
   if (!SHELF_ROW_TYPES[type]) return;
-  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, sortBy: 'recent', customOrder: [], filters: {artistKeys: [], releaseIds: []}});
+  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, title: SHELF_ROW_TYPES[type].title, sortBy: 'recent', customOrder: [], filters: {artistKeys: [], releaseIds: []}});
   saveShelfRows();
   renderLibrary();
   $('#add-shelf-row-menu').hidden = true;
@@ -1770,7 +1786,21 @@ $('#shelf-row-filter-form').addEventListener('submit', event => {
 $('#shelf-row-filter-dialog').addEventListener('click', event => {
   if (event.target === $('#shelf-row-filter-dialog')) $('#shelf-row-filter-dialog').close();
 });
+$('#shelf-rows').addEventListener('input', event => {
+  const titleInput = event.target.closest('[data-shelf-row-title]');
+  if (titleInput) titleInput.size = Math.min(Math.max(titleInput.value.length, 7), 28);
+});
 $('#shelf-rows').addEventListener('change', event => {
+  const titleInput = event.target.closest('[data-shelf-row-title]');
+  if (titleInput) {
+    const section = titleInput.closest('[data-shelf-row]');
+    const row = shelfRows.find(item => item.id === section.dataset.shelfRow);
+    if (!row) return;
+    row.title = titleInput.value.trim().slice(0, 60) || SHELF_ROW_TYPES[row.type].title;
+    saveShelfRows();
+    renderLibrary();
+    return;
+  }
   const select = event.target.closest('[data-shelf-row-sort]');
   if (!select) return;
   const row = shelfRows.find(item => item.id === select.closest('[data-shelf-row]').dataset.shelfRow);
@@ -1781,6 +1811,11 @@ $('#shelf-rows').addEventListener('change', event => {
   renderLibrary();
 });
 $('#shelf-rows').addEventListener('keydown', event => {
+  if (event.target.matches('[data-shelf-row-title]') && event.key === 'Enter') {
+    event.preventDefault();
+    event.target.blur();
+    return;
+  }
   const handle = event.target.closest('.shelf-row-drag-handle');
   if (handle && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
     event.preventDefault();

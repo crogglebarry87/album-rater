@@ -11,7 +11,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - When the catalog has matching album or EP versions, switch among every found standard, bonus-track, deluxe, expanded, or other edition in the rating window. Ratings for matching song titles carry across editions.
 - Choose whether artist averages weigh every rated song equally or each rated release equally.
 - Open Stats to view an artist's or release's mean, median, highest score, rated-track count, score distribution, and per-release averages for artists, based on your saved ratings.
-- Add, remove, filter, sort, and reorder shelf rows, including multiple rows of the same type. Drag a row handle or focus it and press the up/down arrows to change row order.
+- Add, rename, remove, filter, sort, and reorder shelf rows, including multiple rows of the same type. Edit a row's title in its heading. Row titles sync with the rest of the shelf settings. Drag a row handle or focus it and press the up/down arrows to change row order.
 - Filter the shelf by all records, rated records, or records still in progress. Record rows can be sorted by date added, title, artist, average score, or Custom order; artist rows by recently saved, name, rating, or Custom order. In Custom order, drag items or focus one and press the left/right arrows to rearrange it.
 - When signed in, shelf layout, filters, row order, sort choices, and custom item order sync to the account; otherwise they stay in this browser.
 - Use the Record shelf and Find music pages in the sidebar. Artist profiles return to the shelf or Find Music page they came from.

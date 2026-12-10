@@ -2451,7 +2451,7 @@ function ratedShelfSongs() {
 }
 
 const MATCHUP_GLICKO_SCALE = 173.7178;
-const MATCHUP_INITIAL_RATING_DEVIATION = 180;
+const MATCHUP_INITIAL_RATING_DEVIATION = 140;
 const MATCHUP_INITIAL_VOLATILITY = 0.06;
 const MATCHUP_GLICKO_TAU = 0.5;
 const MATCHUP_GLICKO_EPSILON = 0.000001;
@@ -2584,22 +2584,33 @@ function chooseSongMatchup() {
   for (let firstIndex = 0; firstIndex < sortedSongs.length; firstIndex++) {
     let nearbyCount = 0;
     for (let secondIndex = firstIndex + 1; secondIndex < sortedSongs.length; secondIndex++) {
-      const gap = sortedSongs[secondIndex].rating - sortedSongs[firstIndex].rating;
+      const first = sortedSongs[firstIndex];
+      const second = sortedSongs[secondIndex];
+      const gap = second.rating - first.rating;
       if (gap > nearbyRatingGap) break;
-      candidatePairs.push([sortedSongs[firstIndex], sortedSongs[secondIndex]]);
+      if (first.rating >= 10 && second.rating >= 10) continue;
+      candidatePairs.push([first, second]);
       if (++nearbyCount >= 4) break;
     }
   }
   if (!candidatePairs.length) {
     let closestGap = Infinity;
     for (let index = 0; index < sortedSongs.length - 1; index++) {
-      const gap = sortedSongs[index + 1].rating - sortedSongs[index].rating;
+      const first = sortedSongs[index];
+      const second = sortedSongs[index + 1];
+      if (first.rating >= 10 && second.rating >= 10) continue;
+      const gap = second.rating - first.rating;
       if (gap < closestGap) {
         closestGap = gap;
         candidatePairs = [];
       }
-      if (gap === closestGap) candidatePairs.push([sortedSongs[index], sortedSongs[index + 1]]);
+      if (gap === closestGap) candidatePairs.push([first, second]);
     }
+  }
+  if (!candidatePairs.length) {
+    songMatchup = null;
+    renderSongMatchup('Compare needs at least one song rated below 10.');
+    return;
   }
   const pair = candidatePairs[Math.floor(Math.random() * candidatePairs.length)];
   pair.sort((a, b) => a.key.localeCompare(b.key));

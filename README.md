@@ -29,7 +29,7 @@ EP labels are inferred from track count (six tracks or fewer), so some short alb
 
 ## Run it
 
-Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection. Catalog searches and popular releases use Apple's public iTunes Search API; Spotify and Apple Music are used only for the track links.
+Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection. Catalog searches use Apple's public iTunes Search API; popular releases use Apple's iTunes top-albums RSS feed with JSONP to avoid browser cross-origin fetch errors. Spotify and Apple Music are used only for track links.
 
 ## Accounts and cloud sync
 

@@ -285,7 +285,7 @@ function normalizeAppleAlbum(item) {
   };
 }
 
-function requestCatalog(url) {
+function requestCatalog(url, callbackInPath = false) {
   return new Promise((resolve, reject) => {
     const callback = `sideACallback_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const script = document.createElement('script');
@@ -304,7 +304,9 @@ function requestCatalog(url) {
     const timeout = setTimeout(() => finish(reject, new Error('The catalog took too long to respond.')), 15000);
     window[callback] = data => finish(resolve, data);
     script.onerror = () => finish(reject, new Error('The catalog could not be reached.'));
-    script.src = `${url}${url.includes('?') ? '&' : '?'}callback=${encodeURIComponent(callback)}`;
+    script.src = callbackInPath
+      ? url.replace(/\/json$/, `/callback=${encodeURIComponent(callback)}/json`)
+      : `${url}${url.includes('?') ? '&' : '?'}callback=${encodeURIComponent(callback)}`;
     document.head.appendChild(script);
   });
 }
@@ -2012,9 +2014,7 @@ async function searchArtists(query) {
 }
 
 async function fetchPopularAlbumSeeds() {
-  const response = await fetch('https://rss.applemarketingtools.com/api/v2/us/music/most-played/12/albums.json');
-  if (!response.ok) throw new Error('Popular releases are unavailable right now.');
-  const feed = await response.json();
+  const feed = await requestCatalog('https://itunes.apple.com/us/rss/topalbums/limit=12/json', true);
   return feed.feed?.results || [];
 }
 
@@ -2083,7 +2083,7 @@ async function loadPopularDiscover(force = false) {
     renderPopularDiscover();
   } catch (error) {
     if (requestId !== popularRequestId) return;
-    popularLoaded = true;
+    popularLoaded = false;
     $('#popular-message').textContent = `${error.message} Try a search instead.`;
   }
 }

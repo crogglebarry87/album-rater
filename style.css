@@ -261,10 +261,11 @@ html[data-accent] .search-form:focus-within,html[data-accent] .topbar-search-for
 .track-order-controls{display:none;align-items:center;gap:3px}
 .track-list.is-reordering .track-row{grid-template-columns:38px 27px minmax(0,1fr) 165px}
 .track-list.is-reordering .track-order-controls{display:flex}
-.track-order-controls button{width:17px;height:23px;padding:0;border:1px solid var(--line);border-radius:3px;background:var(--white);color:var(--green-dark);font:12px var(--sans);line-height:1;cursor:pointer}
-.track-order-controls button:disabled{opacity:.35;cursor:default}
-.track-order-controls button:not(:disabled):hover{border-color:var(--green);background:color-mix(in srgb,var(--green) 13%,var(--white))}
-@media(max-width:720px){.track-list.is-reordering .track-row{grid-template-columns:34px 22px minmax(0,1fr) 125px;gap:5px}.track-heading-actions{gap:7px}.track-order-controls{gap:2px}.track-order-controls button{width:15px}}
+.track-drag-handle{width:25px;height:28px;display:grid;place-items:center;border:1px solid var(--line);border-radius:3px;background:var(--white);color:var(--green-dark);font:18px/1 var(--sans);cursor:grab;touch-action:none;user-select:none}
+.track-drag-handle:hover,.track-drag-handle:focus-visible{border-color:var(--green);background:var(--surface-hover);outline:0}
+.track-drag-handle:active{cursor:grabbing}
+.track-row.is-dragging{opacity:.38}
+@media(max-width:720px){.track-list.is-reordering .track-row{grid-template-columns:34px 22px minmax(0,1fr) 125px;gap:5px}.track-heading-actions{gap:7px}.track-order-controls{gap:2px}.track-drag-handle{width:25px}}
 .delete-account-confirmation{margin-top:12px}
 .delete-account-confirmation[hidden]{display:none}
 .delete-account-confirmation>p{margin:0 0 8px;color:var(--muted);font-size:10px;line-height:1.5}

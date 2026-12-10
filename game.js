@@ -1093,7 +1093,6 @@ async function openSearchSuggestion(suggestion) {
     openArtist(suggestion.item, 'discover');
     return;
   }
-  setPage('discover');
   const album = suggestion.item;
   if (!searchMatches.some(item => String(item.collectionId) === String(album.collectionId))) {
     searchMatches = [album, ...searchMatches];

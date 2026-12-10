@@ -1064,7 +1064,7 @@ function renderLibrary() {
     if (activeFilter === 'unrated') return info.count === 0 || info.count < info.total;
     return true;
   });
-  $('#shelf-count').textContent = visible.length;
+  $('#shelf-count').textContent = activeFilter === 'all' ? visible.length + savedArtists.length : visible.length;
   renderShelfRows(visible);
   renderArtistScores();
   const empty = $('#empty-state');

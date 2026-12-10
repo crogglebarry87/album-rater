@@ -360,8 +360,10 @@ html[data-accent][data-theme="dark"] .album-dialog{color:var(--ink)}
 @media(max-width:720px){.shelf-row-cards{gap:11px}.shelf-row-cards .album-card{flex-basis:145px;width:145px}.shelf-row-cards.artist-row-cards .saved-artist-card{flex-basis:225px;width:225px}.shelf-controls{flex-wrap:wrap;justify-content:flex-start!important}.add-shelf-row-menu{right:0}}
 @media(max-width:520px){.shelf-row-heading{align-items:flex-start;gap:8px;flex-wrap:wrap}.shelf-row-actions{width:100%;justify-content:flex-start;flex-wrap:wrap}.shelf-row-sort select{max-width:155px}.shelf-filter-options{grid-template-columns:1fr}.shelf-row-filter-card{padding:25px 20px 20px}}
 .rating-badge{background:color-mix(in srgb,var(--green) 16%,var(--paper));color:var(--green-dark)}
+html[data-accent] .library-heading h2 span{background:color-mix(in srgb,var(--green) 16%,var(--paper));color:var(--green-dark)}
 .rating-number:focus{border-color:var(--green);box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 14%,transparent)}
 .score-button:hover{border-color:var(--green);color:var(--green-dark)}
 .score-button.selected{background:var(--green-dark);border-color:var(--green-dark)}
 html[data-theme="dark"] .rating-badge{background:color-mix(in srgb,var(--green-dark) 36%,var(--paper));color:var(--green)}
+html[data-accent][data-theme="dark"] .library-heading h2 span{background:color-mix(in srgb,var(--green-dark) 36%,var(--paper));color:var(--green)}
 html[data-theme="dark"] .rating-number:focus{border-color:var(--green);box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 17%,transparent)}

@@ -19,26 +19,34 @@
       <a class="brand" href="#" aria-label="Side A home">
         <span class="brand-mark">a</span><span>side<span class="brand-light">a</span></span>
       </a>
-      <div class="side-label">YOUR LIBRARY</div>
-      <nav class="nav-list" aria-label="Library views">
-        <button class="nav-item active" data-filter="all"><span class="nav-icon">▦</span><span class="nav-label">All records</span><span class="nav-count" id="all-count">0</span></button>
-        <button class="nav-item" data-filter="rated"><span class="nav-icon">★</span><span class="nav-label">Rated</span></button>
-        <button class="nav-item" data-filter="unrated"><span class="nav-icon">◷</span><span class="nav-label">In progress</span></button>
+      <div class="side-label">YOUR PAGES</div>
+      <nav class="nav-list page-nav" aria-label="Pages">
+        <button class="nav-item active" data-page="shelf"><span class="nav-icon">▦</span><span class="nav-label">Record shelf</span><span class="nav-count" id="all-count">0</span></button>
+        <button class="nav-item" data-page="discover"><span class="nav-icon">⌕</span><span class="nav-label">Find music</span></button>
       </nav>
       <div class="sidebar-bottom"><span class="tiny-vinyl">◉</span><span>Your taste, on record.</span></div>
     </aside>
 
     <main class="main-content">
       <header class="topbar">
-        <div class="crumb"><span>LIBRARY</span><span class="crumb-slash">/</span><strong id="view-name">All records</strong></div>
+        <div class="crumb"><span>SIDE A</span><span class="crumb-slash">/</span><strong id="view-name">Record shelf</strong></div>
         <div class="topbar-actions"><div class="topbar-note"><span class="status-dot"></span> YOUR PERSONAL LISTENING LOG</div><button class="account-button" id="account-button" type="button">Sign in</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode"><span class="theme-icon" aria-hidden="true">☼</span><span class="theme-label">Light mode</span></button></div>
       </header>
 
+      <div class="page-view" id="shelf-page">
+      <section class="library-section">
+        <div class="section-heading library-heading"><div><span class="section-kicker">YOUR COLLECTION</span><h2 id="library-title">On your shelf <span id="shelf-count">0</span></h2></div><div class="shelf-controls"><div class="filter-control"><span>SHOW</span><select id="filter-select" aria-label="Filter records"><option value="all">All records</option><option value="rated">Rated</option><option value="unrated">In progress</option></select></div><div class="sort-control"><span>ORDER</span><select id="sort-select" aria-label="Sort records"><option value="recent">Recently added</option><option value="title">Title A–Z</option><option value="artist">Artist A–Z</option><option value="rating">Highest rated</option></select></div></div></div>
+        <div class="album-grid" id="album-grid"></div>
+        <div id="empty-state" class="empty-state"><div class="empty-illustration"><span>◉</span><i>✳</i></div><h3>Your shelf is waiting.</h3><p>Search for a favorite record above to start building your collection.</p></div>
+      </section>
+      </div>
+
+      <div class="page-view" id="discover-page" hidden>
       <section class="hero">
         <div class="hero-copy">
-          <div class="eyebrow">THE RECORD SHELF <span></span> <span id="today-label"></span></div>
+          <div class="eyebrow">FIND YOUR NEXT RECORD <span></span> <span id="today-label"></span></div>
           <h1>Keep the ones<br>that <em>stay with you.</em></h1>
-          <p>Find an album or EP, rate each track, and see how the whole record adds up.</p>
+          <p>Search for albums, EPs, and singles to add them to your shelf.</p>
         </div>
         <div class="hero-disc" aria-hidden="true"><div class="disc-grooves"><div class="disc-label">SIDE<br><b>A</b></div></div></div>
       </section>
@@ -54,12 +62,7 @@
         <div id="search-message" class="search-message" aria-live="polite"></div>
         <div id="search-results" class="search-results" aria-live="polite"></div>
       </section>
-
-      <section class="library-section">
-        <div class="section-heading library-heading"><div><span class="section-kicker">YOUR COLLECTION</span><h2 id="library-title">On your shelf <span id="shelf-count">0</span></h2></div><div class="sort-control"><span>ORDER</span><select id="sort-select" aria-label="Sort records"><option value="recent">Recently added</option><option value="title">Title A–Z</option><option value="artist">Artist A–Z</option><option value="rating">Highest rated</option></select></div></div>
-        <div class="album-grid" id="album-grid"></div>
-        <div id="empty-state" class="empty-state"><div class="empty-illustration"><span>◉</span><i>✳</i></div><h3>Your shelf is waiting.</h3><p>Search for a favorite record above to start building your collection.</p></div>
-      </section>
+      </div>
       <footer class="page-footer"><span>SIDE A <i>·</i> LISTEN CLOSELY</span><span>YOUR RATINGS ARE SAVED ON THIS DEVICE</span></footer>
     </main>
   </div>

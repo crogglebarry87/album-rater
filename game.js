@@ -3,6 +3,7 @@ const THEME_KEY = 'side-a-theme-v1';
 const COLLECTION_TABLE = 'side_a_collections';
 const API = 'https://itunes.apple.com';
 let records = loadRecords();
+let activePage = 'shelf';
 let activeFilter = 'all';
 let currentRecordId = null;
 let searchMatches = [];
@@ -343,7 +344,7 @@ function renderLibrary() {
   const grid = $('#album-grid');
   $('#all-count').textContent = records.length;
   const names = {all: 'All records', rated: 'Rated', unrated: 'In progress'};
-  $('#view-name').textContent = names[activeFilter];
+  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : names[activeFilter]) : 'Find music';
   $('#library-title').childNodes[0].textContent = activeFilter === 'all' ? 'On your shelf ' : names[activeFilter] + ' ';
   let visible = records.filter(record => {
     const info = scoreInfo(record);
@@ -369,6 +370,15 @@ function renderLibrary() {
     $('h3', empty).textContent = 'Your shelf is waiting.';
     $('p', empty).textContent = 'Search for a favorite record above to start building your collection.';
   }
+}
+
+function setPage(page) {
+  activePage = page === 'discover' ? 'discover' : 'shelf';
+  $('#shelf-page').hidden = activePage !== 'shelf';
+  $('#discover-page').hidden = activePage !== 'discover';
+  document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === activePage));
+  $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : {rated: 'Rated', unrated: 'In progress'}[activeFilter]) : 'Find music';
+  window.scrollTo(0, 0);
 }
 
 function detailMarkup(record) {
@@ -492,15 +502,17 @@ $('#auth-signout').addEventListener('click', async () => {
   }
 });
 $('#sort-select').addEventListener('change', renderLibrary);
+$('#filter-select').addEventListener('change', event => {
+  activeFilter = event.target.value;
+  renderLibrary();
+});
 $('#theme-toggle').addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 });
-document.querySelector('.nav-list').addEventListener('click', event => {
-  const button = event.target.closest('[data-filter]');
+document.querySelector('.page-nav').addEventListener('click', event => {
+  const button = event.target.closest('[data-page]');
   if (!button) return;
-  activeFilter = button.dataset.filter;
-  document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item === button));
-  renderLibrary();
+  setPage(button.dataset.page);
 });
 
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();

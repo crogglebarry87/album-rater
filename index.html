@@ -92,6 +92,17 @@
       <div id="dialog-content"></div>
     </div>
   </dialog>
+  <dialog id="shelf-row-filter-dialog" class="shelf-row-filter-dialog" aria-labelledby="shelf-filter-title">
+    <form id="shelf-row-filter-form" class="shelf-row-filter-card">
+      <button class="dialog-close" id="shelf-row-filter-close" type="button" aria-label="Close row filters">×</button>
+      <div class="section-kicker">CUSTOMIZE YOUR SHELF</div>
+      <h2 id="shelf-filter-title">Filter shelf row</h2>
+      <p>Choose one or more artists and releases. When you choose both, the row shows selected releases by selected artists.</p>
+      <section id="shelf-filter-artists-section" class="shelf-filter-section"><h3>Artists</h3><div id="shelf-filter-artists" class="shelf-filter-options"></div></section>
+      <section id="shelf-filter-releases-section" class="shelf-filter-section"><h3>Albums, EPs, and singles</h3><div id="shelf-filter-releases" class="shelf-filter-options"></div></section>
+      <div class="shelf-filter-actions"><button id="shelf-row-filter-clear" type="button" class="shelf-row-filter-clear">Clear filters</button><button type="submit" class="shelf-row-filter-apply">Apply filters</button></div>
+    </form>
+  </dialog>
   <dialog id="auth-dialog" class="auth-dialog">
     <div class="auth-card">
       <button class="dialog-close" id="auth-close" type="button" aria-label="Close account dialog">×</button>

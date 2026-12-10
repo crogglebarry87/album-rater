@@ -23,7 +23,11 @@ function loadShelfRows() {
     if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}];
     return parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string').map(row => ({
       ...row,
-      sortBy: (row.type === 'artists' ? ['recent', 'title', 'rating'] : ['recent', 'title', 'artist', 'rating']).includes(row.sortBy) ? row.sortBy : 'recent'
+      sortBy: (row.type === 'artists' ? ['recent', 'title', 'rating'] : ['recent', 'title', 'artist', 'rating']).includes(row.sortBy) ? row.sortBy : 'recent',
+      filters: {
+        artistKeys: Array.isArray(row.filters?.artistKeys) ? row.filters.artistKeys.map(String) : [],
+        releaseIds: Array.isArray(row.filters?.releaseIds) ? row.filters.releaseIds.map(String) : []
+      }
     }));
   } catch { return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}]; }
 }
@@ -33,6 +37,7 @@ let savedArtists = loadSavedArtists();
 let activePage = 'shelf';
 let activeFilter = 'all';
 let shelfRows = loadShelfRows();
+let activeShelfFilterRowId = null;
 let currentRecordId = null;
 let reorderMode = false;
 let currentArtist = null;
@@ -443,13 +448,28 @@ function saveShelfRows() {
   try { localStorage.setItem(SHELF_ROWS_KEY, JSON.stringify(shelfRows)); } catch {}
 }
 
+function recordArtistKey(record) {
+  return record.artistId != null ? String(record.artistId) : `name:${normalizeArtistName(record.artist)}`;
+}
+
+function recordsForShelfRow(row) {
+  return records.filter(record => row.type === 'all' || String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
+}
+
 function shelfRowMarkup(row, visibleRecords) {
   const definition = SHELF_ROW_TYPES[row.type];
+  const filters = row.filters || {artistKeys: [], releaseIds: []};
   let items = row.type === 'artists'
     ? savedArtists
     : row.type === 'all'
       ? visibleRecords
       : visibleRecords.filter(record => String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
+  if (row.type === 'artists') {
+    if (filters.artistKeys.length) items = items.filter(artist => filters.artistKeys.includes(String(artist.artistId)));
+  } else {
+    if (filters.artistKeys.length) items = items.filter(record => filters.artistKeys.includes(recordArtistKey(record)));
+    if (filters.releaseIds.length) items = items.filter(record => filters.releaseIds.includes(String(record.id)));
+  }
   items = [...items].sort((a, b) => {
     if (row.sortBy === 'title') return (row.type === 'artists' ? a.artistName : a.title).localeCompare(row.type === 'artists' ? b.artistName : b.title);
     if (row.sortBy === 'artist') return a.artist.localeCompare(b.artist);
@@ -466,7 +486,44 @@ function shelfRowMarkup(row, visibleRecords) {
   const sortOptions = row.type === 'artists'
     ? [sortOption('recent', 'Recently saved'), sortOption('title', 'Artist A–Z'), sortOption('rating', 'Highest rated')].join('')
     : [sortOption('recent', 'Recently added'), sortOption('title', 'Title A–Z'), sortOption('artist', 'Artist A–Z'), sortOption('rating', 'Highest rated')].join('');
-  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}"><div class="shelf-row-heading"><div class="shelf-row-title"><button class="shelf-row-drag-handle" type="button" draggable="true" aria-label="Drag to reorder ${escapeAttr(definition.title)} row" title="Drag to reorder">⠿</button><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3></div><div class="shelf-row-actions"><label class="shelf-row-sort"><span>ORDER</span><select data-shelf-row-sort aria-label="Sort ${escapeAttr(definition.title)} row">${sortOptions}</select></label><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : ''}">${cards || emptyText}</div></section>`;
+  const filterCount = filters.artistKeys.length + filters.releaseIds.length;
+  const rowEmptyText = filterCount ? `No ${row.type === 'artists' ? 'artists' : 'records'} match these row filters.` : definition.empty;
+  const emptyMarkup = cards || (row.type === 'all' && !filterCount ? '' : `<div class="shelf-row-empty">${escapeHTML(rowEmptyText)}</div>`);
+  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}"><div class="shelf-row-heading"><div class="shelf-row-title"><button class="shelf-row-drag-handle" type="button" draggable="true" aria-label="Drag to reorder ${escapeAttr(definition.title)} row" title="Drag to reorder">⠿</button><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3></div><div class="shelf-row-actions"><label class="shelf-row-sort"><span>ORDER</span><select data-shelf-row-sort aria-label="Sort ${escapeAttr(definition.title)} row">${sortOptions}</select></label><button class="shelf-row-filter-button${filterCount ? ' is-filtered' : ''}" type="button" data-edit-shelf-filter="${escapeAttr(row.id)}" aria-label="Choose artists and releases for ${escapeAttr(definition.title)} row">Filter${filterCount ? ` · ${filterCount}` : ''}</button><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : ''}">${emptyMarkup}</div></section>`;
+}
+
+function shelfFilterOption(name, value, label, selected) {
+  return `<label class="shelf-filter-option"><input type="checkbox" name="${name}" value="${escapeAttr(value)}" ${selected ? 'checked' : ''}><span>${escapeHTML(label)}</span></label>`;
+}
+
+function openShelfRowFilter(rowId) {
+  const row = shelfRows.find(item => item.id === rowId);
+  if (!row) return;
+  activeShelfFilterRowId = row.id;
+  const filters = row.filters || {artistKeys: [], releaseIds: []};
+  $('#shelf-filter-title').textContent = `Filter ${SHELF_ROW_TYPES[row.type].title} row`;
+  $('#shelf-filter-artists').innerHTML = '';
+  $('#shelf-filter-releases').innerHTML = '';
+  if (row.type === 'artists') {
+    $('#shelf-filter-artists-section').querySelector('h3').textContent = 'Artists';
+    $('#shelf-filter-artists').innerHTML = savedArtists.length
+      ? savedArtists.map(artist => shelfFilterOption('shelf-filter-artist', String(artist.artistId), artist.artistName, filters.artistKeys.includes(String(artist.artistId)))).join('')
+      : '<p class="shelf-filter-empty">Save an artist first to filter this row.</p>';
+    $('#shelf-filter-releases-section').hidden = true;
+  } else {
+    const rowRecords = recordsForShelfRow(row);
+    const artists = [...new Map(rowRecords.map(record => [recordArtistKey(record), {key: recordArtistKey(record), name: record.artist}])).values()]
+      .sort((a, b) => a.name.localeCompare(b.name));
+    $('#shelf-filter-artists-section').querySelector('h3').textContent = 'Artists';
+    $('#shelf-filter-artists').innerHTML = artists.length
+      ? artists.map(artist => shelfFilterOption('shelf-filter-artist', artist.key, artist.name, filters.artistKeys.includes(artist.key))).join('')
+      : '<p class="shelf-filter-empty">Add a record to this row first.</p>';
+    $('#shelf-filter-releases-section').hidden = false;
+    $('#shelf-filter-releases').innerHTML = rowRecords.length
+      ? [...rowRecords].sort((a, b) => a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title)).map(record => shelfFilterOption('shelf-filter-release', String(record.id), `${record.artist} — ${record.title} (${record.type || 'ALBUM'})`, filters.releaseIds.includes(String(record.id)))).join('')
+      : '<p class="shelf-filter-empty">Add a record to this row first.</p>';
+  }
+  $('#shelf-row-filter-dialog').showModal();
 }
 
 function renderShelfRows(visibleRecords) {
@@ -475,7 +532,7 @@ function renderShelfRows(visibleRecords) {
 
 function addShelfRow(type) {
   if (!SHELF_ROW_TYPES[type]) return;
-  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, sortBy: 'recent'});
+  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, sortBy: 'recent', filters: {artistKeys: [], releaseIds: []}});
   saveShelfRows();
   renderLibrary();
   $('#add-shelf-row-menu').hidden = true;
@@ -1011,6 +1068,8 @@ $('#artist-discography').addEventListener('click', event => {
   if (button) addAlbum(button.dataset.add, button);
 });
 $('#shelf-rows').addEventListener('click', event => {
+  const editFilter = event.target.closest('[data-edit-shelf-filter]');
+  if (editFilter) { openShelfRowFilter(editFilter.dataset.editShelfFilter); return; }
   const removeRow = event.target.closest('[data-remove-shelf-row]');
   if (removeRow) { removeShelfRow(removeRow.dataset.removeShelfRow); return; }
   const record = event.target.closest('[data-open]');
@@ -1020,6 +1079,25 @@ $('#shelf-rows').addEventListener('click', event => {
     const artist = savedArtists.find(item => String(item.artistId) === savedArtist.dataset.savedArtistId);
     if (artist) openArtist(artist);
   }
+});
+$('#shelf-row-filter-close').addEventListener('click', () => $('#shelf-row-filter-dialog').close());
+$('#shelf-row-filter-clear').addEventListener('click', () => {
+  $('#shelf-row-filter-dialog').querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; });
+});
+$('#shelf-row-filter-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const row = shelfRows.find(item => item.id === activeShelfFilterRowId);
+  if (!row) { $('#shelf-row-filter-dialog').close(); return; }
+  row.filters = {
+    artistKeys: [...$('#shelf-filter-artists').querySelectorAll('input:checked')].map(input => input.value),
+    releaseIds: [...$('#shelf-filter-releases').querySelectorAll('input:checked')].map(input => input.value)
+  };
+  saveShelfRows();
+  $('#shelf-row-filter-dialog').close();
+  renderLibrary();
+});
+$('#shelf-row-filter-dialog').addEventListener('click', event => {
+  if (event.target === $('#shelf-row-filter-dialog')) $('#shelf-row-filter-dialog').close();
 });
 $('#shelf-rows').addEventListener('change', event => {
   const select = event.target.closest('[data-shelf-row-sort]');

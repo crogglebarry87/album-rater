@@ -20,20 +20,23 @@ const SHELF_ROW_TYPES = {
   artists: {title: 'Artists', empty: 'Save artists from search to see them here.'}
 };
 
+function normalizeShelfRows(parsed) {
+  if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}];
+  return parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string').map(row => ({
+    ...row,
+    sortBy: (row.type === 'artists' ? ['recent', 'title', 'rating'] : ['recent', 'title', 'artist', 'rating']).includes(row.sortBy) ? row.sortBy : 'recent',
+    filters: {
+      artistKeys: Array.isArray(row.filters?.artistKeys) ? row.filters.artistKeys.map(String) : [],
+      releaseIds: Array.isArray(row.filters?.releaseIds) ? row.filters.releaseIds.map(String) : []
+    }
+  }));
+}
+
 function loadShelfRows() {
   try {
     const stored = localStorage.getItem(SHELF_ROWS_KEY);
     if (stored === null) return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}];
-    const parsed = JSON.parse(stored);
-    if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}];
-    return parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string').map(row => ({
-      ...row,
-      sortBy: (row.type === 'artists' ? ['recent', 'title', 'rating'] : ['recent', 'title', 'artist', 'rating']).includes(row.sortBy) ? row.sortBy : 'recent',
-      filters: {
-        artistKeys: Array.isArray(row.filters?.artistKeys) ? row.filters.artistKeys.map(String) : [],
-        releaseIds: Array.isArray(row.filters?.releaseIds) ? row.filters.releaseIds.map(String) : []
-      }
-    }));
+    return normalizeShelfRows(JSON.parse(stored));
   } catch { return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}]; }
 }
 
@@ -115,13 +118,14 @@ function saveCloudRecords(userId, albums = records, artists = savedArtists) {
   if (!supabaseClient || !userId) return Promise.resolve();
   const snapshot = JSON.parse(JSON.stringify(albums));
   const artistSnapshot = JSON.parse(JSON.stringify(artists));
+  const shelfRowsSnapshot = JSON.parse(JSON.stringify(shelfRows));
   cloudSaveQueue = cloudSaveQueue.catch(() => {}).then(async () => {
     if (!currentUser || currentUser.id !== userId) return;
     $('#account-sync-status').textContent = 'Saving your shelf…';
     const controller = new AbortController();
     let timeout;
     const request = Promise.resolve(supabaseClient.from(COLLECTION_TABLE)
-      .upsert({user_id: userId, albums: snapshot, artists: artistSnapshot, updated_at: new Date().toISOString()}, {onConflict: 'user_id'})
+      .upsert({user_id: userId, albums: snapshot, artists: artistSnapshot, shelf_rows: shelfRowsSnapshot, updated_at: new Date().toISOString()}, {onConflict: 'user_id'})
       .abortSignal(controller.signal));
     const timedOut = new Promise((_, reject) => {
       timeout = setTimeout(() => {
@@ -251,7 +255,7 @@ async function loadAccountShelf(user, forceReload = false) {
   });
   let result;
   try {
-    const request = Promise.resolve(supabaseClient.from(COLLECTION_TABLE).select('albums, artists').eq('user_id', user.id)
+    const request = Promise.resolve(supabaseClient.from(COLLECTION_TABLE).select('albums, artists, shelf_rows').eq('user_id', user.id)
       .abortSignal(controller.signal).maybeSingle()).catch(requestError => ({data: null, error: requestError}));
     result = await Promise.race([request, timedOut]);
   } catch (requestError) {
@@ -276,6 +280,7 @@ async function loadAccountShelf(user, forceReload = false) {
   if (data && Array.isArray(data.albums)) {
     records = data.albums;
     savedArtists = Array.isArray(data.artists) ? data.artists : [];
+    if (Array.isArray(data.shelf_rows)) shelfRows = normalizeShelfRows(data.shelf_rows);
     $('#account-sync-status').textContent = 'Your shelf is synced to your account.';
   } else {
     records = cachedRecords.length ? cachedRecords : guestRecords;
@@ -283,9 +288,10 @@ async function loadAccountShelf(user, forceReload = false) {
   }
   try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}
   try { localStorage.setItem(activeArtistStorageKey, JSON.stringify(savedArtists)); } catch {}
+  try { localStorage.setItem(SHELF_ROWS_KEY, JSON.stringify(shelfRows)); } catch {}
   $('#retry-cloud-shelf').hidden = true;
   renderLibrary();
-  if (!data) void saveCloudRecords(user.id, records, savedArtists);
+  if (!data || !Array.isArray(data.shelf_rows)) void saveCloudRecords(user.id, records, savedArtists);
 }
 
 async function handleAuthSession(session) {
@@ -596,6 +602,7 @@ function savedArtistMarkup(artist) {
 
 function saveShelfRows() {
   try { localStorage.setItem(SHELF_ROWS_KEY, JSON.stringify(shelfRows)); } catch {}
+  if (currentUser) saveCloudRecords(currentUser.id, records, savedArtists);
 }
 
 function recordArtistKey(record) {

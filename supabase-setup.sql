@@ -2,11 +2,15 @@ create table if not exists public.side_a_collections (
   user_id uuid primary key references auth.users (id) on delete cascade,
   albums jsonb not null default '[]'::jsonb,
   artists jsonb not null default '[]'::jsonb,
+  shelf_rows jsonb,
   updated_at timestamptz not null default now()
 );
 
 alter table public.side_a_collections
   add column if not exists artists jsonb not null default '[]'::jsonb;
+
+alter table public.side_a_collections
+  add column if not exists shelf_rows jsonb;
 
 alter table public.side_a_collections enable row level security;
 

@@ -17,9 +17,9 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 - Save artists from search or their profile and find them in the Saved artists section of your shelf.
 - Change your account password from account settings or request an email password reset; deletion requires typing the confirmation phrase.
 - Save singles, EPs, and albums to your shelf.
-- Add or remove as many horizontal shelf rows as you want, including multiple rows of the same type; the layout stays in this browser.
+- Add or remove as many horizontal shelf rows as you want, including multiple rows of the same type; row layout and sort choices sync to your account when signed in and stay in this browser otherwise.
 - Filter each shelf row by one or more artists and albums, EPs, or singles; combining artist and release filters narrows the row to those releases by those artists.
-- Drag shelf rows by their grip handle to change their order; the order is saved in this browser. You can also focus a handle and press the arrow keys to move a row.
+- Drag shelf rows by their grip handle to change their order; the order syncs to your account when signed in and stays in this browser otherwise. You can also focus a handle and press the arrow keys to move a row.
 - Use separate Record shelf and Find music pages from the sidebar; the shelf opens by default.
 - Rate each track from 1 to 10 with up to two decimal places; the rating arrows change by 1. Clear a score by deleting the number.
 - Drag tracks into a new order from the album rating window; the custom order is saved with the album.
@@ -51,7 +51,7 @@ The account system uses Supabase email and password authentication, with each us
 4. In Supabase Authentication settings, add your deployed Render URL to the allowed redirect URLs.
 5. Redeploy the Render site. Visitors can create accounts, change passwords from account settings, or request a password reset email from the sign-in screen. The reset email returns to the deployed site, so keep that URL in Supabase's allowed redirect URLs. Account deletion is available once the Edge Function is deployed.
 
-The publishable key is intended for browser use; never put a Supabase secret or service-role key in this file. The row policies keep each account's collection private. Existing browser-only records are copied to the account the first time a user signs in on that browser. Without Supabase configuration, the site continues to work with browser-only storage.
+The publishable key is intended for browser use; never put a Supabase secret or service-role key in this file. The row policies keep each account's collection private. Existing browser-only records and shelf rows are copied to the account the first time a user signs in on that browser. Without Supabase configuration, the site continues to work with browser-only storage.
 
 ## Deploy on Render
 

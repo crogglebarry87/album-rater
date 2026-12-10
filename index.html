@@ -39,6 +39,10 @@
         <div class="album-grid" id="album-grid"></div>
         <div id="empty-state" class="empty-state"><div class="empty-illustration"><span>◉</span><i>✳</i></div><h3>Your shelf is waiting.</h3><p>Search for a favorite record above to start building your collection.</p></div>
       </section>
+      <section class="saved-artists-section" id="saved-artists-section" hidden>
+        <div class="section-heading library-heading"><div><span class="section-kicker">YOUR COLLECTION</span><h2>Saved artists <span id="saved-artist-count">0</span></h2></div></div>
+        <div class="saved-artist-grid" id="saved-artist-grid"></div>
+      </section>
       </div>
 
       <div class="page-view" id="discover-page" hidden>
@@ -68,12 +72,10 @@
       <div class="page-view" id="artist-page" hidden>
         <section class="artist-discography-section">
           <button class="artist-back" id="artist-back" type="button">← BACK TO FIND MUSIC</button>
-          <div class="artist-profile-head">
-            <div class="artist-profile-picture" id="artist-page-avatar" aria-hidden="true"><span id="artist-page-initial">A</span><img id="artist-page-image" alt=""></div>
-            <div class="artist-profile-copy"><div class="artist-page-kicker">ARTIST DISCOGRAPHY</div>
-              <h1 id="artist-page-name">Artist</h1>
-              <p class="artist-page-meta" id="artist-page-meta"></p></div>
-          </div>
+          <div class="artist-profile-copy"><div class="artist-page-kicker">ARTIST DISCOGRAPHY</div>
+            <h1 id="artist-page-name">Artist</h1>
+            <p class="artist-page-meta" id="artist-page-meta"></p></div>
+          <button class="artist-page-save" id="artist-save-button" type="button" aria-pressed="false">Save artist</button>
           <div class="artist-score-summary" id="artist-score" aria-live="polite"></div>
           <div class="search-message" id="artist-message" aria-live="polite"></div>
           <div class="search-results" id="artist-discography"></div>

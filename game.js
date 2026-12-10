@@ -1,9 +1,10 @@
 const STORAGE_KEY = 'side-a-records-v1';
+const ARTIST_STORAGE_KEY = 'side-a-artists-v1';
 const THEME_KEY = 'side-a-theme-v1';
 const COLLECTION_TABLE = 'side_a_collections';
 const API = 'https://itunes.apple.com';
-const DEEZER_API = 'https://api.deezer.com';
 let records = loadRecords();
+let savedArtists = loadSavedArtists();
 let activePage = 'shelf';
 let activeFilter = 'all';
 let currentRecordId = null;
@@ -13,11 +14,10 @@ let searchArtistMatches = [];
 let searchTimer = null;
 let searchRequestId = 0;
 let artistRequestId = 0;
-const artistPictureCache = new Map();
-const deezerArtistSearchCache = new Map();
 let supabaseClient = null;
 let currentUser = null;
 let activeStorageKey = STORAGE_KEY;
+let activeArtistStorageKey = ARTIST_STORAGE_KEY;
 let cloudSaveQueue = Promise.resolve();
 let authMode = 'signin';
 
@@ -56,13 +56,21 @@ function loadRecords(key = STORAGE_KEY) {
   } catch { return []; }
 }
 
-function saveCloudRecords(userId, albums) {
+function loadSavedArtists(key = ARTIST_STORAGE_KEY) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(value) ? value : [];
+  } catch { return []; }
+}
+
+function saveCloudRecords(userId, albums = records, artists = savedArtists) {
   if (!supabaseClient || !userId) return Promise.resolve();
   const snapshot = JSON.parse(JSON.stringify(albums));
+  const artistSnapshot = JSON.parse(JSON.stringify(artists));
   cloudSaveQueue = cloudSaveQueue.catch(() => {}).then(async () => {
     if (!currentUser || currentUser.id !== userId) return;
     $('#account-sync-status').textContent = 'Saving your shelf…';
-    const {error} = await supabaseClient.from(COLLECTION_TABLE).upsert({user_id: userId, albums: snapshot, updated_at: new Date().toISOString()}, {onConflict: 'user_id'});
+    const {error} = await supabaseClient.from(COLLECTION_TABLE).upsert({user_id: userId, albums: snapshot, artists: artistSnapshot, updated_at: new Date().toISOString()}, {onConflict: 'user_id'});
     if (error) throw error;
     if (currentUser?.id === userId) $('#account-sync-status').textContent = 'Your shelf is synced to your account.';
   }).catch(error => {
@@ -76,6 +84,12 @@ function saveRecords() {
   renderLibrary();
   if (currentUser) saveCloudRecords(currentUser.id, records);
   if (currentRecordId) renderDetail(currentRecordId);
+}
+
+function saveArtistList() {
+  try { localStorage.setItem(activeArtistStorageKey, JSON.stringify(savedArtists)); } catch {}
+  renderLibrary();
+  if (currentUser) saveCloudRecords(currentUser.id, records, savedArtists);
 }
 
 function authMessage(message, kind = '') {
@@ -101,11 +115,11 @@ function updateAuthUI() {
   $('#account-button').textContent = signedIn ? 'My account' : 'Sign in';
   if (signedIn) {
     $('#auth-title').textContent = 'Your account';
-    $('#auth-description').textContent = 'Your record shelf is connected to this account.';
+    $('#auth-description').textContent = 'Your records and saved artists are connected to this account.';
     $('#auth-email-display').textContent = currentUser.email || 'Signed in';
   } else if (configured) {
     $('#auth-title').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
-    $('#auth-description').textContent = authMode === 'signup' ? 'Create an account to keep your ratings across devices.' : 'Sign in to keep your albums and ratings with your account.';
+    $('#auth-description').textContent = authMode === 'signup' ? 'Create an account to keep your shelf and ratings across devices.' : 'Sign in to keep your shelf and ratings with your account.';
     $('#auth-submit').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
     $('#auth-switch').textContent = authMode === 'signup' ? 'Already have an account? Sign in' : 'New to Side A? Create an account';
     $('#auth-password').autocomplete = authMode === 'signup' ? 'new-password' : 'current-password';
@@ -115,15 +129,19 @@ function updateAuthUI() {
 async function loadAccountShelf(user) {
   if (currentUser?.id === user?.id) return;
   const guestRecords = records;
+  const guestArtistList = savedArtists;
   currentUser = user;
   activeStorageKey = `${STORAGE_KEY}:${user.id}`;
+  activeArtistStorageKey = `${ARTIST_STORAGE_KEY}:${user.id}`;
   const cachedRecords = loadRecords(activeStorageKey);
+  const cachedArtists = loadSavedArtists(activeArtistStorageKey);
   updateAuthUI();
   $('#account-sync-status').textContent = 'Loading your saved shelf…';
 
-  const {data, error} = await supabaseClient.from(COLLECTION_TABLE).select('albums').eq('user_id', user.id).maybeSingle();
+  const {data, error} = await supabaseClient.from(COLLECTION_TABLE).select('albums, artists').eq('user_id', user.id).maybeSingle();
   if (error) {
     records = cachedRecords.length ? cachedRecords : guestRecords;
+    savedArtists = cachedArtists.length ? cachedArtists : guestArtistList;
     $('#account-sync-status').textContent = `Cloud shelf unavailable: ${error.message}`;
     renderLibrary();
     return;
@@ -131,11 +149,14 @@ async function loadAccountShelf(user) {
 
   if (data && Array.isArray(data.albums)) {
     records = data.albums;
+    savedArtists = Array.isArray(data.artists) ? data.artists : [];
   } else {
     records = cachedRecords.length ? cachedRecords : guestRecords;
-    await saveCloudRecords(user.id, records);
+    savedArtists = cachedArtists.length ? cachedArtists : guestArtistList;
+    await saveCloudRecords(user.id, records, savedArtists);
   }
   try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}
+  try { localStorage.setItem(activeArtistStorageKey, JSON.stringify(savedArtists)); } catch {}
   renderLibrary();
 }
 
@@ -144,7 +165,9 @@ async function handleAuthSession(session) {
   if (!user) {
     currentUser = null;
     activeStorageKey = STORAGE_KEY;
+    activeArtistStorageKey = ARTIST_STORAGE_KEY;
     records = loadRecords(STORAGE_KEY);
+    savedArtists = loadSavedArtists(ARTIST_STORAGE_KEY);
     updateAuthUI();
     renderLibrary();
     return;
@@ -237,6 +260,53 @@ function artistScoreInfo(artist) {
   };
 }
 
+function isArtistSaved(artistId) {
+  return savedArtists.some(artist => String(artist.artistId) === String(artistId));
+}
+
+function toggleSavedArtist(artist) {
+  const artistId = String(artist.artistId);
+  if (isArtistSaved(artistId)) {
+    savedArtists = savedArtists.filter(item => String(item.artistId) !== artistId);
+  } else {
+    savedArtists.unshift({
+      artistId,
+      artistName: artist.artistName,
+      primaryGenreName: artist.primaryGenreName || '',
+      addedAt: Date.now()
+    });
+  }
+  saveArtistList();
+}
+
+function savedArtistMarkup(artist) {
+  const initial = [...artist.artistName][0] || '♫';
+  const score = artistScoreInfo(artist);
+  const scoreLabel = score.average == null ? 'No rated songs yet' : `${formatAverage(score.average)} / 10 · ${score.count} rated songs`;
+  return `<button class="saved-artist-card" type="button" data-saved-artist-id="${escapeAttr(artist.artistId)}"><span class="saved-artist-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="saved-artist-copy"><strong>${escapeHTML(artist.artistName)}</strong><span>${escapeHTML(artist.primaryGenreName || 'Artist')}</span><small>${escapeHTML(scoreLabel)}</small></span><span class="saved-artist-arrow" aria-hidden="true">↗</span></button>`;
+}
+
+function renderSavedArtists() {
+  $('#saved-artist-count').textContent = savedArtists.length;
+  $('#saved-artists-section').hidden = savedArtists.length === 0;
+  $('#saved-artist-grid').innerHTML = savedArtists.map(savedArtistMarkup).join('');
+}
+
+function updateArtistSaveControls() {
+  $('#artist-results').querySelectorAll('[data-save-artist-id]').forEach(button => {
+    const saved = isArtistSaved(button.dataset.saveArtistId);
+    button.textContent = saved ? 'Saved' : 'Save';
+    button.disabled = saved;
+    button.setAttribute('aria-pressed', String(saved));
+  });
+  if (currentArtist) {
+    const button = $('#artist-save-button');
+    const saved = isArtistSaved(currentArtist.artistId);
+    button.textContent = saved ? 'Remove from shelf' : 'Save artist';
+    button.setAttribute('aria-pressed', String(saved));
+  }
+}
+
 function formatAverage(value) { return value == null ? '—' : value.toFixed(2).replace(/\.?0+$/, ''); }
 
 function escapeAttr(value) { return escapeHTML(value).replace(/`/g, '&#96;'); }
@@ -263,96 +333,6 @@ function normalizeArtistName(name) {
   return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
 
-function requestDeezerArtists(query) {
-  const key = normalizeArtistName(query);
-  if (deezerArtistSearchCache.has(key)) return deezerArtistSearchCache.get(key);
-  const request = new Promise((resolve, reject) => {
-    const callback = `sideADeezer_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    const script = document.createElement('script');
-    const params = new URLSearchParams({q: query, output: 'jsonp', callback});
-    let settled = false;
-    const cleanup = () => {
-      clearTimeout(timeout);
-      script.remove();
-      delete window[callback];
-    };
-    const finish = (handler, value) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      handler(value);
-    };
-    const timeout = setTimeout(() => finish(reject, new Error('Artist photos took too long to load.')), 12000);
-    window[callback] = data => {
-      if (data?.error) finish(reject, new Error(data.error.message || 'Artist photos could not be loaded.'));
-      else finish(resolve, Array.isArray(data?.data) ? data.data : []);
-    };
-    script.onerror = () => finish(reject, new Error('Artist photos could not be reached.'));
-    script.src = `${DEEZER_API}/search/artist?${params}`;
-    document.head.appendChild(script);
-  }).catch(error => {
-    deezerArtistSearchCache.delete(key);
-    throw error;
-  });
-  deezerArtistSearchCache.set(key, request);
-  return request;
-}
-
-function matchDeezerArtist(artistName, results) {
-  const target = normalizeArtistName(artistName);
-  return results.find(item => normalizeArtistName(item.name) === target) ||
-    results.find(item => {
-      const candidate = normalizeArtistName(item.name);
-      return candidate.length > 2 && target.length > 2 && (candidate.startsWith(target) || target.startsWith(candidate));
-    });
-}
-
-function artistPictureUrl(artist) {
-  return artist?.picture_xl || artist?.picture_big || artist?.picture_medium || artist?.picture;
-}
-
-function applyArtistPicture(container, url) {
-  if (!container || !url) return;
-  const image = $('img', container);
-  if (!image) return;
-  image.onload = () => container.classList.add('has-image');
-  image.onerror = () => container.classList.remove('has-image');
-  image.src = url;
-  if (image.complete && image.naturalWidth) container.classList.add('has-image');
-}
-
-async function loadSearchArtistPictures(query, artists, requestId) {
-  if (!artists.length) return;
-  try {
-    const deezerArtists = await requestDeezerArtists(query);
-    if (requestId !== searchRequestId) return;
-    artists.forEach(artist => {
-      const match = matchDeezerArtist(artist.artistName, deezerArtists);
-      const url = artistPictureUrl(match);
-      if (!url) return;
-      artistPictureCache.set(normalizeArtistName(artist.artistName), url);
-      const button = [...$('#artist-results').querySelectorAll('[data-artist-id]')]
-        .find(node => node.dataset.artistId === String(artist.artistId));
-      if (button) applyArtistPicture($('.artist-result-avatar', button), url);
-    });
-  } catch { /* Artist names remain available with their initials if pictures fail. */ }
-}
-
-function loadArtistPagePicture(artist, requestId) {
-  const key = normalizeArtistName(artist.artistName);
-  const cached = artistPictureCache.get(key);
-  if (artistPictureCache.has(key)) {
-    if (cached) applyArtistPicture($('#artist-page-avatar'), cached);
-    return;
-  }
-  requestDeezerArtists(artist.artistName).then(results => {
-    if (requestId !== artistRequestId) return;
-    const url = artistPictureUrl(matchDeezerArtist(artist.artistName, results));
-    artistPictureCache.set(key, url || null);
-    if (url) applyArtistPicture($('#artist-page-avatar'), url);
-  }).catch(() => {});
-}
-
 function releaseType(item) {
   const tracks = Number(item.trackCount);
   if (tracks <= 1) return 'SINGLE';
@@ -374,7 +354,8 @@ function artistResultMarkup(artist) {
   const initial = [...artist.artistName][0] || '♫';
   const score = artistScoreInfo(artist);
   const scoreLabel = score.average == null ? 'No rated songs yet' : `${formatAverage(score.average)} / 10 · ${score.count} rated songs`;
-  return `<button class="artist-result" type="button" data-artist-id="${artist.artistId}"><span class="artist-result-avatar" aria-hidden="true"><span>${escapeHTML(initial)}</span><img alt="" loading="lazy"></span><span class="artist-result-info"><span class="artist-result-name">${escapeHTML(artist.artistName)}</span><span class="artist-result-meta">${escapeHTML(artist.primaryGenreName || 'Artist')}</span><span class="artist-result-score">${escapeHTML(scoreLabel)}</span></span><span class="artist-result-arrow" aria-hidden="true">↗</span></button>`;
+  const saved = isArtistSaved(artist.artistId);
+  return `<div class="artist-result"><button class="artist-result-open" type="button" data-artist-id="${artist.artistId}"><span class="artist-result-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="artist-result-info"><span class="artist-result-name">${escapeHTML(artist.artistName)}</span><span class="artist-result-meta">${escapeHTML(artist.primaryGenreName || 'Artist')}</span><span class="artist-result-score">${escapeHTML(scoreLabel)}</span></span><span class="artist-result-arrow" aria-hidden="true">↗</span></button><button class="artist-save-button" type="button" data-save-artist-id="${artist.artistId}" aria-pressed="${saved}" ${saved ? 'disabled' : ''}>${saved ? 'Saved' : 'Save'}</button></div>`;
 }
 
 function renderArtistScores() {
@@ -394,6 +375,7 @@ function renderArtistScores() {
       ? 'No rated songs yet'
       : `${formatAverage(info.average)} / 10 · ${info.count} rated songs`;
   });
+  updateArtistSaveControls();
 }
 
 function showMessage(text, kind = '') {
@@ -421,7 +403,6 @@ async function performSearch(query, requestId) {
     $('#records-heading').hidden = albums.length === 0;
     $('#artist-results').innerHTML = artists.slice(0, 8).map(artistResultMarkup).join('');
     $('#search-results').innerHTML = albums.slice(0, 12).map(resultMarkup).join('');
-    loadSearchArtistPictures(query, artists.slice(0, 8), requestId);
   } catch (error) {
     if (requestId === searchRequestId) showMessage(`${error.message} Check your connection or try again later.`, 'error');
   } finally {
@@ -529,6 +510,7 @@ function renderLibrary() {
   });
   $('#shelf-count').textContent = visible.length;
   grid.innerHTML = visible.map(recordMarkup).join('');
+  renderSavedArtists();
   renderArtistScores();
   const empty = $('#empty-state');
   empty.classList.toggle('visible', visible.length === 0);
@@ -552,9 +534,11 @@ function setPage(page) {
   window.scrollTo(0, 0);
 }
 
-async function openArtist(artistId) {
-  const artist = searchArtistMatches.find(item => String(item.artistId) === String(artistId));
-  if (!artist) return;
+async function openArtist(artistOrId) {
+  const artist = typeof artistOrId === 'object'
+    ? artistOrId
+    : searchArtistMatches.find(item => String(item.artistId) === String(artistOrId));
+  if (!artist?.artistId || !artist.artistName) return;
   const requestId = ++artistRequestId;
   activePage = 'artist';
   $('#shelf-page').hidden = true;
@@ -564,11 +548,7 @@ async function openArtist(artistId) {
   $('#artist-page-name').textContent = artist.artistName;
   $('#artist-page-meta').textContent = artist.primaryGenreName || 'Artist';
   currentArtist = artist;
-  $('#artist-page-avatar').classList.remove('has-image');
-  $('#artist-page-initial').textContent = [...artist.artistName][0] || '♫';
-  $('#artist-page-image').removeAttribute('src');
   renderArtistScores();
-  loadArtistPagePicture(artist, requestId);
   $('#view-name').textContent = artist.artistName;
   $('#artist-message').textContent = 'Loading discography…';
   $('#artist-discography').innerHTML = '';
@@ -642,10 +622,26 @@ $('#search-results').addEventListener('click', event => {
   if (button) addAlbum(button.dataset.add, button);
 });
 $('#artist-results').addEventListener('click', event => {
+  const saveButton = event.target.closest('[data-save-artist-id]');
+  if (saveButton) {
+    if (saveButton.disabled) return;
+    const artist = searchArtistMatches.find(item => String(item.artistId) === saveButton.dataset.saveArtistId);
+    if (artist) toggleSavedArtist(artist);
+    return;
+  }
   const button = event.target.closest('[data-artist-id]');
   if (button) openArtist(button.dataset.artistId);
 });
 $('#artist-back').addEventListener('click', () => setPage('discover'));
+$('#artist-save-button').addEventListener('click', () => {
+  if (currentArtist) toggleSavedArtist(currentArtist);
+});
+$('#saved-artist-grid').addEventListener('click', event => {
+  const button = event.target.closest('[data-saved-artist-id]');
+  if (!button) return;
+  const artist = savedArtists.find(item => String(item.artistId) === button.dataset.savedArtistId);
+  if (artist) openArtist(artist);
+});
 $('#artist-discography').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
   if (button) addAlbum(button.dataset.add, button);

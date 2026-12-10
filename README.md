@@ -6,8 +6,9 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 
 - Search the music catalog by album or artist as you type, including singles, EPs, and albums.
 - Click anywhere in the search field area to focus the typing box.
-- See artist profile pictures in search results and on their discography page. Open an artist result to browse their releases and add them directly to your shelf.
+- Open an artist result to browse their releases and add them directly to your shelf.
 - See an artist average calculated from the songs you have rated on their saved albums.
+- Save artists from search or their profile and find them in the Saved artists section of your shelf.
 - Save singles, EPs, and albums to your shelf.
 - Use separate Record shelf and Find music pages from the sidebar; the shelf opens by default.
 - Rate each track from 1 to 10 with up to two decimal places; the rating arrows change by 1. Clear a score by deleting the number.
@@ -24,14 +25,14 @@ EP labels are inferred from track count (six tracks or fewer), so some short alb
 
 ## Run it
 
-Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection and use Apple's public iTunes Search API with its callback response for browser compatibility. Artist pictures come from Deezer's public artist search results.
+Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection and use Apple's public iTunes Search API with its callback response for browser compatibility.
 
 ## Accounts and cloud sync
 
 The account system uses Supabase email and password authentication, with each user's collection stored in a row protected by Row Level Security. To enable it:
 
 1. Create a Supabase project and copy its project URL and publishable key into `supabase-config.js`.
-2. In the Supabase SQL Editor, run `supabase-setup.sql` to create the collection table and user-only access policies.
+2. In the Supabase SQL Editor, run `supabase-setup.sql` to create the collection table and user-only access policies. If the table already exists, run the updated script again to add saved-artist storage.
 3. In Supabase Authentication settings, add your deployed Render URL to the allowed redirect URLs.
 4. Redeploy the Render site. Visitors can then create accounts or sign in from the header.
 
@@ -45,6 +46,6 @@ This repository includes a `render.yaml` Blueprint for a Render Static Site. In 
 
 - `index.html` — page structure and interface.
 - `style.css` — layout, colors, and responsive styles.
-- `game.js` — search, account sign-in, cloud sync, track ratings, averages, and filtering behavior.
+- `game.js` — artist and album search, saved artists, account sign-in, cloud sync, track ratings, and averages.
 - `supabase-config.js` — the Supabase project URL and browser publishable key.
 - `supabase-setup.sql` — the collection table and row security policies.

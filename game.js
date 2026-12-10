@@ -63,17 +63,15 @@ const communityRatingCache = new Map();
 const communityRatingRequests = new Map();
 const SHELF_ROW_TYPES = {
   all: {title: 'All music', empty: 'Your saved records will appear here.'},
-  albums: {title: 'Albums', empty: 'No albums on your shelf yet.'},
-  eps: {title: 'EPs', empty: 'No EPs on your shelf yet.'},
-  singles: {title: 'Singles', empty: 'No singles on your shelf yet.'},
   songs: {title: 'Songs', empty: 'No songs match this row yet.'},
   artists: {title: 'Artists', empty: 'Save artists from search to see them here.'},
   custom: {title: 'Custom mix', empty: 'Choose items to show in this row.'}
 };
 
 function normalizeShelfRows(parsed) {
-  if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', title: 'All music', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', title: 'Artists', sortBy: 'recent'}];
-  return parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string').map(row => ({
+  if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', title: 'All music', sortBy: 'recent', filters: {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []}}, {id: 'saved-artists', type: 'artists', title: 'Artists', sortBy: 'recent', filters: {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []}}];
+  const removedCategoryRows = parsed.some(row => row && ['albums', 'eps', 'singles'].includes(row.type));
+  const rows = parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string').map(row => ({
     ...row,
     title: typeof row.title === 'string' && row.title.trim() ? row.title.trim().slice(0, 60) : SHELF_ROW_TYPES[row.type].title,
     sortBy: (row.type === 'artists' ? ['recent', 'title', 'rating', 'custom'] : ['recent', 'title', 'artist', 'rating', 'custom']).includes(row.sortBy) ? row.sortBy : 'recent',
@@ -81,18 +79,21 @@ function normalizeShelfRows(parsed) {
     filters: {
       artistKeys: Array.isArray(row.filters?.artistKeys) ? row.filters.artistKeys.map(String) : [],
       releaseIds: Array.isArray(row.filters?.releaseIds) ? row.filters.releaseIds.map(String) : [],
+      releaseTypes: Array.isArray(row.filters?.releaseTypes) ? row.filters.releaseTypes.filter(type => ['album', 'ep', 'single'].includes(type)) : [],
       trackIds: Array.isArray(row.filters?.trackIds) ? row.filters.trackIds.map(String) : [],
       itemRefs: Array.isArray(row.filters?.itemRefs) ? row.filters.itemRefs.map(String) : []
     }
   }));
+  if (removedCategoryRows && !rows.some(row => row.type === 'all')) rows.unshift({id: 'all-music', type: 'all', title: 'All music', sortBy: 'recent', filters: {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []}});
+  return rows;
 }
 
 function loadShelfRows() {
   try {
     const stored = localStorage.getItem(SHELF_ROWS_KEY);
-    if (stored === null) return [{id: 'all-music', type: 'all', title: 'All music', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', title: 'Artists', sortBy: 'recent'}];
+    if (stored === null) return normalizeShelfRows(null);
     return normalizeShelfRows(JSON.parse(stored));
-  } catch { return [{id: 'all-music', type: 'all', title: 'All music', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', title: 'Artists', sortBy: 'recent'}]; }
+  } catch { return normalizeShelfRows(null); }
 }
 
 let records = loadRecords();
@@ -1489,9 +1490,14 @@ function recordsForShelfRow(row) {
   return records.filter(record => row.type === 'all' || row.type === 'songs' || row.type === 'custom' || String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
 }
 
+function shelfReleaseType(record) {
+  const type = String(record.type || 'ALBUM').toLowerCase();
+  return type === 'ep' ? 'ep' : type === 'single' ? 'single' : 'album';
+}
+
 function shelfRowMarkup(row, visibleRecords) {
   const definition = {...SHELF_ROW_TYPES[row.type], title: row.title || SHELF_ROW_TYPES[row.type].title};
-  const filters = row.filters || {artistKeys: [], releaseIds: [], trackIds: [], itemRefs: []};
+  const filters = row.filters || {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []};
   let items;
   if (row.type === 'custom') {
     const selected = new Set(filters.itemRefs || []);
@@ -1509,6 +1515,7 @@ function shelfRowMarkup(row, visibleRecords) {
     items = filters.artistKeys.length ? savedArtists.filter(artist => filters.artistKeys.includes(String(artist.artistId))) : savedArtists;
   } else {
     items = row.type === 'all' ? visibleRecords : visibleRecords.filter(record => String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
+    if (row.type === 'all' && filters.releaseTypes.length) items = items.filter(record => filters.releaseTypes.includes(shelfReleaseType(record)));
     if (filters.artistKeys.length) items = items.filter(record => filters.artistKeys.includes(recordArtistKey(record)));
     if (filters.releaseIds.length) items = items.filter(record => filters.releaseIds.includes(String(record.id)));
   }
@@ -1544,7 +1551,7 @@ function shelfRowMarkup(row, visibleRecords) {
   const sortOptions = row.type === 'artists'
     ? [sortOption('recent', 'Recently saved'), sortOption('title', 'Artist A–Z'), sortOption('rating', 'Highest rated'), sortOption('custom', 'Custom order')].join('')
     : [sortOption('recent', 'Recently added'), sortOption('title', 'Title A–Z'), sortOption('artist', 'Artist A–Z'), sortOption('rating', 'Highest rated'), sortOption('custom', 'Custom order')].join('');
-  const filterCount = row.type === 'custom' ? filters.itemRefs?.length || 0 : filters.artistKeys.length + filters.releaseIds.length + (filters.trackIds?.length || 0);
+  const filterCount = row.type === 'custom' ? filters.itemRefs?.length || 0 : filters.artistKeys.length + filters.releaseIds.length + (filters.trackIds?.length || 0) + (row.type === 'all' ? filters.releaseTypes.length : 0);
   const rowEmptyText = row.type === 'custom' && filterCount ? 'No selected items are available in this view.'
     : filterCount ? `No ${row.type === 'artists' ? 'artists' : row.type === 'songs' ? 'songs' : 'records'} match these row filters.`
       : definition.empty;
@@ -1561,14 +1568,21 @@ function openShelfRowFilter(rowId) {
   const row = shelfRows.find(item => item.id === rowId);
   if (!row) return;
   activeShelfFilterRowId = row.id;
-  const filters = row.filters || {artistKeys: [], releaseIds: [], trackIds: [], itemRefs: []};
+  const filters = row.filters || {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []};
   $('#shelf-filter-title').textContent = row.type === 'custom' ? `Edit ${row.title || SHELF_ROW_TYPES[row.type].title}` : `Filter ${row.title || SHELF_ROW_TYPES[row.type].title} row`;
   $('#shelf-filter-description').textContent = row.type === 'custom'
     ? 'Choose any saved artists, albums, EPs, singles, and individual songs to show together in this row.'
-    : 'Choose artists and releases to narrow a row. In Songs rows, you can also select individual songs. Selected filters combine.';
+    : row.type === 'all'
+      ? 'Choose which release types to show, then optionally narrow the shelf by artist or specific releases.'
+      : 'Choose artists and releases to narrow a row. In Songs rows, you can also select individual songs. Selected filters combine.';
   $('#shelf-filter-artists').innerHTML = '';
   $('#shelf-filter-releases').innerHTML = '';
   $('#shelf-filter-songs').innerHTML = '';
+  $('#shelf-filter-types').innerHTML = '';
+  $('#shelf-filter-types-section').hidden = row.type !== 'all';
+  $('#shelf-filter-types').innerHTML = row.type === 'all'
+    ? [['album', 'Albums'], ['ep', 'EPs'], ['single', 'Singles']].map(([value, label]) => shelfFilterOption('shelf-filter-release-type', value, label, filters.releaseTypes.includes(value))).join('')
+    : '';
   if (row.type === 'custom') {
     const selected = new Set(filters.itemRefs || []);
     const rowRecords = recordsForShelfRow(row);
@@ -1640,7 +1654,7 @@ function renderShelfRows(visibleRecords) {
 
 function addShelfRow(type) {
   if (!SHELF_ROW_TYPES[type]) return;
-  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, title: SHELF_ROW_TYPES[type].title, sortBy: 'recent', customOrder: [], filters: {artistKeys: [], releaseIds: [], trackIds: [], itemRefs: []}});
+  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, title: SHELF_ROW_TYPES[type].title, sortBy: 'recent', customOrder: [], filters: {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []}});
   saveShelfRows();
   renderLibrary();
   $('#add-shelf-row-menu').hidden = true;
@@ -2778,6 +2792,7 @@ $('#shelf-row-filter-form').addEventListener('submit', event => {
     : {
       artistKeys: [...$('#shelf-filter-artists').querySelectorAll('input:checked')].map(input => input.value),
       releaseIds: [...$('#shelf-filter-releases').querySelectorAll('input:checked')].map(input => input.value),
+      releaseTypes: row.type === 'all' ? [...$('#shelf-filter-types').querySelectorAll('input:checked')].map(input => input.value) : [],
       trackIds: [...$('#shelf-filter-songs').querySelectorAll('input:checked')].map(input => input.value),
       itemRefs: []
     };

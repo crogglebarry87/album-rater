@@ -384,6 +384,7 @@ html[data-accent][data-theme="dark"] .album-dialog{color:var(--ink)}
 .shelf-row-filter-card>p{margin:0 0 17px;color:var(--muted);font-size:11px;line-height:1.5}
 .shelf-filter-section{margin-top:17px}
 .shelf-filter-section h3{margin:0 0 8px;font:500 15px var(--serif)}
+.shelf-filter-help{margin:0 0 8px;color:var(--muted);font-size:10px;line-height:1.4}
 .shelf-filter-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;max-height:190px;overflow:auto;padding:1px}
 .shelf-filter-option{display:flex;align-items:flex-start;gap:8px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--white);font-size:10px;line-height:1.4;cursor:pointer}
 .shelf-filter-option input{margin:1px 0 0;accent-color:var(--green);flex:none}

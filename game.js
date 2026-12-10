@@ -6,6 +6,8 @@ let records = loadRecords();
 let activeFilter = 'all';
 let currentRecordId = null;
 let searchMatches = [];
+let searchTimer = null;
+let searchRequestId = 0;
 let supabaseClient = null;
 let currentUser = null;
 let activeStorageKey = STORAGE_KEY;
@@ -225,14 +227,22 @@ async function lookupTracks(collectionId) {
 async function searchAlbums(query) {
   const params = new URLSearchParams({term: query, entity: 'album', media: 'music', limit: '24', country: 'us'});
   const data = await requestCatalog(`${API}/search?${params}`);
-  return (data.results || []).filter(item => item.collectionId && item.collectionName && (!item.trackCount || item.trackCount > 1));
+  return (data.results || []).filter(item => item.collectionId && item.collectionName);
+}
+
+function releaseType(item) {
+  const tracks = Number(item.trackCount);
+  if (tracks <= 1) return 'SINGLE';
+  if (tracks <= 6) return 'EP';
+  return 'ALBUM';
 }
 
 function resultMarkup(album) {
   const alreadySaved = records.some(record => record.id === album.collectionId);
+  const year = album.releaseDate?.slice(0, 4);
   return `<article class="search-result">
     <img class="result-art" src="${escapeAttr(artwork(album.artworkUrl100, 160))}" alt="" loading="lazy">
-    <div class="result-info"><div class="result-title">${escapeHTML(album.collectionName)}</div><div class="result-meta">${escapeHTML(album.artistName)} · ${escapeHTML(album.releaseDate?.slice(0, 4) || 'Album')}</div></div>
+    <div class="result-info"><div class="result-title">${escapeHTML(album.collectionName)}</div><div class="result-meta">${escapeHTML(album.artistName)} · ${year ? `${escapeHTML(year)} · ` : ''}${releaseType(album)}</div></div>
     <button class="result-add" data-add="${album.collectionId}" ${alreadySaved ? 'disabled' : ''}>${alreadySaved ? 'On shelf' : '+ Add'}</button>
   </article>`;
 }
@@ -243,25 +253,50 @@ function showMessage(text, kind = '') {
   node.className = `search-message ${kind}`;
 }
 
-async function onSearch(event) {
-  event.preventDefault();
-  const query = $('#search-input').value.trim();
-  if (!query) { showMessage('Type an album or artist to get started.'); return; }
+async function performSearch(query, requestId) {
   const button = $('#search-button');
   button.disabled = true;
   button.querySelector('span').textContent = 'Searching…';
-  $('#search-results').innerHTML = '';
   showMessage('Looking through the catalog…');
   try {
     const albums = await searchAlbums(query);
+    if (requestId !== searchRequestId || query !== $('#search-input').value.trim()) return;
+    searchMatches = albums;
     showMessage(albums.length ? `${albums.length} records found` : 'No records found. Try another album or artist.');
     $('#search-results').innerHTML = albums.slice(0, 12).map(resultMarkup).join('');
   } catch (error) {
-    showMessage(`${error.message} Check your connection or try again later.`, 'error');
+    if (requestId === searchRequestId) showMessage(`${error.message} Check your connection or try again later.`, 'error');
   } finally {
-    button.disabled = false;
-    button.querySelector('span').textContent = 'Search';
+    if (requestId === searchRequestId) {
+      button.disabled = false;
+      button.querySelector('span').textContent = 'Search';
+    }
   }
+}
+
+function scheduleSearch() {
+  clearTimeout(searchTimer);
+  const button = $('#search-button');
+  button.disabled = false;
+  button.querySelector('span').textContent = 'Search';
+  const query = $('#search-input').value.trim();
+  const requestId = ++searchRequestId;
+  searchMatches = [];
+  $('#search-results').innerHTML = '';
+  if (!query) { showMessage(''); return; }
+  if (query.length < 2) { showMessage('Type at least 2 characters to search.'); return; }
+  searchTimer = setTimeout(() => performSearch(query, requestId), 300);
+}
+
+function onSearch(event) {
+  event.preventDefault();
+  clearTimeout(searchTimer);
+  const query = $('#search-input').value.trim();
+  if (!query) { showMessage('Type an album or artist to get started.'); return; }
+  const requestId = ++searchRequestId;
+  searchMatches = [];
+  $('#search-results').innerHTML = '';
+  performSearch(query, requestId);
 }
 
 async function addAlbum(collectionId) {
@@ -278,7 +313,7 @@ async function addAlbum(collectionId) {
       artist: album.artistName,
       artwork: artwork(album.artworkUrl100, 600),
       year: album.releaseDate?.slice(0, 4) || '',
-      type: Number(album.trackCount) <= 6 ? 'EP' : 'ALBUM',
+      type: releaseType(album),
       addedAt: Date.now(),
       tracks
     };
@@ -376,6 +411,7 @@ function removeRecord(id) {
 }
 
 $('#search-form').addEventListener('submit', onSearch);
+$('#search-input').addEventListener('input', scheduleSearch);
 $('#search-results').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
   if (button) addAlbum(button.dataset.add);
@@ -454,13 +490,6 @@ document.querySelector('.nav-list').addEventListener('click', event => {
   document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item === button));
   renderLibrary();
 });
-
-const originalSearchAlbums = searchAlbums;
-searchAlbums = async query => {
-  const results = await originalSearchAlbums(query);
-  searchMatches.splice(0, searchMatches.length, ...results);
-  return results;
-};
 
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
 applyTheme(document.documentElement.dataset.theme || 'dark', false);

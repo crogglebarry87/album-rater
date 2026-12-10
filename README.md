@@ -1,12 +1,13 @@
 # Side A
 
-Side A is a personal record shelf for finding albums and EPs, rating their songs, and tracking an average score for each record.
+Side A is a personal record shelf for finding albums and EPs, rating their songs, and tracking averages for records and artists.
 
 ## Features
 
 - Search the music catalog by album or artist as you type, including singles, EPs, and albums.
 - Click anywhere in the search field area to focus the typing box.
 - See artist profile pictures in search results and on their discography page. Open an artist result to browse their releases and add them directly to your shelf.
+- See an artist average calculated from the songs you have rated on their saved albums.
 - Save singles, EPs, and albums to your shelf.
 - Use separate Record shelf and Find music pages from the sidebar; the shelf opens by default.
 - Rate each track from 1 to 10 with up to two decimal places; the rating arrows change by 1. Clear a score by deleting the number.

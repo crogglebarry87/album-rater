@@ -120,6 +120,7 @@ html[data-theme="dark"] .filter-control select{color:#d0d4c8}
 .artist-result-info{display:grid;gap:4px;min-width:0;flex:1}
 .artist-result-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 14px var(--serif)}
 .artist-result-meta{color:#85877e;font-size:10px}
+.artist-result-score{color:var(--green-dark);font:10px var(--mono)}
 .artist-result-arrow{color:var(--green);font-size:16px}
 .artist-discography-section{min-height:calc(100vh - 160px);padding:36px 0 48px}
 .artist-back{margin-bottom:30px;padding:0;border:0;background:transparent;color:var(--green-dark);font:10px var(--mono);letter-spacing:.08em;cursor:pointer}
@@ -129,12 +130,23 @@ html[data-theme="dark"] .filter-control select{color:#d0d4c8}
 .artist-profile-copy{min-width:0}
 .artist-discography-section h1{margin:8px 0 5px;font:500 42px/1.05 var(--serif);letter-spacing:-1px}
 .artist-page-meta{margin:0;color:#85877e;font-size:11px}
+.artist-score-summary{width:min(100%,380px);margin-top:20px;padding:13px 15px;border:1px solid var(--line);border-radius:4px;background:var(--white)}
+.artist-score-kicker{color:#898c81;font:10px var(--mono);letter-spacing:.09em}
+.artist-score-value{display:flex;align-items:baseline;gap:6px;margin-top:7px;color:var(--green-dark)}
+.artist-score-value strong{font:500 25px var(--mono)}
+.artist-score-value span{color:#898c81;font:10px var(--mono)}
+.artist-score-summary p{margin:6px 0 0;color:#85877e;font-size:10px}
 .artist-discography-section .search-message{margin-top:23px;color:#898c81;font:10px var(--mono);letter-spacing:.08em}
 .artist-discography-section .search-results{margin-top:11px}
 html[data-theme="dark"] .results-subheading,html[data-theme="dark"] .artist-page-kicker,html[data-theme="dark"] .artist-discography-section .search-message{color:#9da194}
 html[data-theme="dark"] .artist-result{background:#1d221c;border-color:#343a31}
 html[data-theme="dark"] .artist-result:hover,html[data-theme="dark"] .artist-result:focus-visible{background:#252d23;border-color:#71856a}
 html[data-theme="dark"] .artist-result-meta,html[data-theme="dark"] .artist-page-meta{color:#a2a69a}
+html[data-theme="dark"] .artist-result-score{color:#b6c7aa}
+html[data-theme="dark"] .artist-score-summary{background:#1d221c;border-color:#343a31}
+html[data-theme="dark"] .artist-score-kicker,html[data-theme="dark"] .artist-score-value span{color:#9da194}
+html[data-theme="dark"] .artist-score-value{color:#b6c7aa}
+html[data-theme="dark"] .artist-score-summary p{color:#a2a69a}
 html[data-theme="dark"] .artist-back{color:#b6c7aa}
 @media(max-width:720px){.artist-results{grid-template-columns:1fr}.artist-discography-section{padding-top:27px}.artist-back{margin-bottom:25px}.artist-discography-section h1{font-size:35px}.artist-profile-picture{width:82px;height:82px;font-size:29px}.artist-profile-head{gap:16px}}
 .search-form{cursor:text}

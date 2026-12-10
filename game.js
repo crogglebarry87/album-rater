@@ -7,6 +7,7 @@ let records = loadRecords();
 let activePage = 'shelf';
 let activeFilter = 'all';
 let currentRecordId = null;
+let currentArtist = null;
 let searchMatches = [];
 let searchArtistMatches = [];
 let searchTimer = null;
@@ -220,6 +221,22 @@ function scoreInfo(record) {
   return {count: scores.length, total: (record.tracks || []).length, average: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null};
 }
 
+function artistScoreInfo(artist) {
+  const artistId = String(artist.artistId || '');
+  const artistName = normalizeArtistName(artist.artistName || artist.name);
+  const albums = records.filter(record => {
+    if (artistId && record.artistId != null) return String(record.artistId) === artistId;
+    return normalizeArtistName(record.artist) === artistName;
+  });
+  const scores = albums.flatMap(record => (record.tracks || []).map(track => Number(track.rating)))
+    .filter(score => Number.isFinite(score) && score >= 1 && score <= 10);
+  return {
+    albums: albums.length,
+    count: scores.length,
+    average: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null
+  };
+}
+
 function formatAverage(value) { return value == null ? '—' : value.toFixed(2).replace(/\.?0+$/, ''); }
 
 function escapeAttr(value) { return escapeHTML(value).replace(/`/g, '&#96;'); }
@@ -355,7 +372,28 @@ function resultMarkup(album) {
 
 function artistResultMarkup(artist) {
   const initial = [...artist.artistName][0] || '♫';
-  return `<button class="artist-result" type="button" data-artist-id="${artist.artistId}"><span class="artist-result-avatar" aria-hidden="true"><span>${escapeHTML(initial)}</span><img alt="" loading="lazy"></span><span class="artist-result-info"><span class="artist-result-name">${escapeHTML(artist.artistName)}</span><span class="artist-result-meta">${escapeHTML(artist.primaryGenreName || 'Artist')}</span></span><span class="artist-result-arrow" aria-hidden="true">↗</span></button>`;
+  const score = artistScoreInfo(artist);
+  const scoreLabel = score.average == null ? 'No rated songs yet' : `${formatAverage(score.average)} / 10 · ${score.count} rated songs`;
+  return `<button class="artist-result" type="button" data-artist-id="${artist.artistId}"><span class="artist-result-avatar" aria-hidden="true"><span>${escapeHTML(initial)}</span><img alt="" loading="lazy"></span><span class="artist-result-info"><span class="artist-result-name">${escapeHTML(artist.artistName)}</span><span class="artist-result-meta">${escapeHTML(artist.primaryGenreName || 'Artist')}</span><span class="artist-result-score">${escapeHTML(scoreLabel)}</span></span><span class="artist-result-arrow" aria-hidden="true">↗</span></button>`;
+}
+
+function renderArtistScores() {
+  if (currentArtist) {
+    const info = artistScoreInfo(currentArtist);
+    const average = info.average == null ? '—' : formatAverage(info.average);
+    const summary = info.count
+      ? `Based on ${info.count} rated song${info.count === 1 ? '' : 's'} across ${info.albums} saved album${info.albums === 1 ? '' : 's'}.`
+      : 'Rate songs on this artist’s saved albums to build an average.';
+    $('#artist-score').innerHTML = `<div class="artist-score-kicker">AVERAGE OF YOUR RATED SONGS</div><div class="artist-score-value"><strong>${average}</strong><span>/ 10</span></div><p>${summary}</p>`;
+  }
+  $('#artist-results').querySelectorAll('[data-artist-id]').forEach(button => {
+    const artist = searchArtistMatches.find(item => String(item.artistId) === button.dataset.artistId);
+    if (!artist) return;
+    const info = artistScoreInfo(artist);
+    $('.artist-result-score', button).textContent = info.average == null
+      ? 'No rated songs yet'
+      : `${formatAverage(info.average)} / 10 · ${info.count} rated songs`;
+  });
 }
 
 function showMessage(text, kind = '') {
@@ -439,6 +477,7 @@ async function addAlbum(collectionId, sourceButton = null) {
       id: album.collectionId,
       title: album.collectionName,
       artist: album.artistName,
+      artistId: album.artistId || album.collectionArtistId || null,
       artwork: artwork(album.artworkUrl100, 600),
       year: album.releaseDate?.slice(0, 4) || '',
       type: releaseType(album),
@@ -490,6 +529,7 @@ function renderLibrary() {
   });
   $('#shelf-count').textContent = visible.length;
   grid.innerHTML = visible.map(recordMarkup).join('');
+  renderArtistScores();
   const empty = $('#empty-state');
   empty.classList.toggle('visible', visible.length === 0);
   if (visible.length === 0 && records.length && activeFilter !== 'all') {
@@ -523,9 +563,11 @@ async function openArtist(artistId) {
   document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === 'discover'));
   $('#artist-page-name').textContent = artist.artistName;
   $('#artist-page-meta').textContent = artist.primaryGenreName || 'Artist';
+  currentArtist = artist;
   $('#artist-page-avatar').classList.remove('has-image');
   $('#artist-page-initial').textContent = [...artist.artistName][0] || '♫';
   $('#artist-page-image').removeAttribute('src');
+  renderArtistScores();
   loadArtistPagePicture(artist, requestId);
   $('#view-name').textContent = artist.artistName;
   $('#artist-message').textContent = 'Loading discography…';
@@ -539,10 +581,12 @@ async function openArtist(artistId) {
     const releases = (data.results || []).filter(item => item.collectionId && item.collectionName);
     const uniqueReleases = [...new Map(releases.map(item => [item.collectionId, item])).values()]
       .sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || ''));
-    searchMatches = [...searchMatches.filter(item => !uniqueReleases.some(release => release.collectionId === item.collectionId)), ...uniqueReleases];
+    const artistReleases = uniqueReleases.map(release => ({...release, artistId: artist.artistId, artistName: artist.artistName}));
+    searchMatches = [...searchMatches.filter(item => !artistReleases.some(release => release.collectionId === item.collectionId)), ...artistReleases];
     $('#artist-page-meta').textContent = [artistInfo?.primaryGenreName || artist.primaryGenreName, `${uniqueReleases.length} releases`].filter(Boolean).join(' · ');
     $('#artist-message').textContent = uniqueReleases.length ? 'DISCOGRAPHY' : 'No releases found for this artist.';
-    $('#artist-discography').innerHTML = uniqueReleases.map(resultMarkup).join('');
+    $('#artist-discography').innerHTML = artistReleases.map(resultMarkup).join('');
+    renderArtistScores();
   } catch (error) {
     if (requestId === artistRequestId) $('#artist-message').textContent = `${error.message} Check your connection and try again.`;
   }

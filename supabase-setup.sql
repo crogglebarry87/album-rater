@@ -47,6 +47,12 @@ create table if not exists public.side_a_profiles (
 create unique index if not exists side_a_profiles_username_lower_key
   on public.side_a_profiles (lower(username));
 
+insert into public.side_a_profiles (user_id, username)
+select users.id, lower(trim(users.raw_user_meta_data ->> 'username'))
+from auth.users as users
+where lower(trim(coalesce(users.raw_user_meta_data ->> 'username', ''))) ~ '^[a-z0-9_]{3,20}$'
+on conflict do nothing;
+
 create or replace function public.side_a_email_for_username(requested_username text)
 returns text
 language sql

@@ -206,7 +206,7 @@ html[data-theme="dark"] .account-delete-button:hover{background:#895d4c;color:#f
 .settings-icon{font-size:14px;line-height:1;color:var(--green)}
 html[data-theme="light"] .settings-toggle{background:#fbfaf7;border-color:#deddd4;color:#53594f}
 html[data-theme="light"] .settings-toggle:hover,html[data-theme="light"] .settings-toggle[aria-expanded="true"]{border-color:var(--green);color:var(--ink)}
-.settings-panel{position:absolute;top:calc(100% + 12px);right:0;z-index:8;width:min(320px,calc(100vw - 30px));padding:17px;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);box-shadow:0 14px 40px #090b0840}
+.settings-panel{position:absolute;top:calc(100% + 12px);right:0;z-index:8;width:min(320px,calc(100vw - 30px));max-height:calc(100vh - 30px);overflow-y:auto;padding:17px;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);box-shadow:0 14px 40px #090b0840}
 .settings-panel[hidden]{display:none}
 .settings-panel-head{display:flex;align-items:flex-start;justify-content:space-between}
 .settings-panel-head h2{margin:0;font:500 19px var(--serif)}
@@ -218,6 +218,7 @@ html[data-theme="light"] .settings-toggle:hover,html[data-theme="light"] .settin
 .appearance-options{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px}
 .appearance-option{height:37px;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);font:11px var(--sans);cursor:pointer}
 .appearance-option[aria-pressed="true"]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green);color:var(--green-dark)}
+.artist-rating-help{margin:8px 0 0;color:var(--muted);font-size:10px;line-height:1.45}
 .color-theme-options{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px}
 .color-theme-option{height:37px;padding:0 10px;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);font:11px var(--sans);text-align:left;cursor:pointer}
 .color-theme-option[aria-pressed="true"]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}

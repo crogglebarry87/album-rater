@@ -3,7 +3,12 @@ const ARTIST_STORAGE_KEY = 'side-a-artists-v1';
 const SHELF_ROWS_KEY = 'side-a-shelf-rows-v1';
 const THEME_KEY = 'side-a-theme-v1';
 const ACCENT_KEY = 'side-a-accent-v1';
+const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
 const ACCENT_THEMES = ['forest', 'ocean', 'berry', 'amber'];
+function loadArtistRatingMode() {
+  try { return localStorage.getItem(ARTIST_RATING_KEY) === 'releases' ? 'releases' : 'songs'; }
+  catch { return 'songs'; }
+}
 const DELETE_ACCOUNT_CONFIRMATION = 'i want to delete my account';
 const COLLECTION_TABLE = 'side_a_collections';
 const API = 'https://itunes.apple.com';
@@ -38,6 +43,7 @@ let activePage = 'shelf';
 let activeFilter = 'all';
 let shelfRows = loadShelfRows();
 let activeShelfFilterRowId = null;
+let artistRatingMode = loadArtistRatingMode();
 let currentRecordId = null;
 let reorderMode = false;
 let currentArtist = null;
@@ -391,6 +397,17 @@ function applyAccentTheme(accent, persist = true) {
   }
 }
 
+function applyArtistRatingMode(mode, persist = true) {
+  artistRatingMode = mode === 'releases' ? 'releases' : 'songs';
+  document.querySelectorAll('[data-artist-rating-mode]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.artistRatingMode === artistRatingMode));
+  });
+  if (persist) {
+    try { localStorage.setItem(ARTIST_RATING_KEY, artistRatingMode); } catch { /* Keep the selected mode for this page view. */ }
+  }
+  if (persist && $('#artist-results')) renderLibrary();
+}
+
 function setSettingsOpen(open, returnFocus = false) {
   const panel = $('#settings-panel');
   const toggle = $('#settings-toggle');
@@ -412,13 +429,22 @@ function artistScoreInfo(artist) {
     if (artistId && record.artistId != null) return String(record.artistId) === artistId;
     return normalizeArtistName(record.artist) === artistName;
   });
-  const scores = albums.flatMap(record => (record.tracks || []).map(track => Number(track.rating)))
+  const songScores = albums.flatMap(record => (record.tracks || []).map(track => Number(track.rating)))
     .filter(score => Number.isFinite(score) && score >= 1 && score <= 10);
+  const releaseScores = albums.map(record => scoreInfo(record).average).filter(score => score != null);
+  const scores = artistRatingMode === 'releases' ? releaseScores : songScores;
   return {
-    albums: albums.length,
+    records: albums.length,
     count: scores.length,
-    average: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null
+    average: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
+    mode: artistRatingMode
   };
+}
+
+function artistScoreLabel(info) {
+  if (info.average == null) return info.mode === 'releases' ? 'No rated releases yet' : 'No rated songs yet';
+  const unit = info.mode === 'releases' ? 'release' : 'song';
+  return `${formatAverage(info.average)} / 10 · ${info.count} rated ${unit}${info.count === 1 ? '' : 's'}`;
 }
 
 function isArtistSaved(artistId) {
@@ -443,7 +469,7 @@ function toggleSavedArtist(artist) {
 function savedArtistMarkup(artist) {
   const initial = [...artist.artistName][0] || '♫';
   const score = artistScoreInfo(artist);
-  const scoreLabel = score.average == null ? 'No rated songs yet' : `${formatAverage(score.average)} / 10 · ${score.count} rated songs`;
+  const scoreLabel = artistScoreLabel(score);
   return `<button class="saved-artist-card" type="button" data-saved-artist-id="${escapeAttr(artist.artistId)}"><span class="saved-artist-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="saved-artist-copy"><strong>${escapeHTML(artist.artistName)}</strong><span>${escapeHTML(artist.primaryGenreName || 'Artist')}</span><small>${escapeHTML(scoreLabel)}</small></span><span class="saved-artist-arrow" aria-hidden="true">↗</span></button>`;
 }
 
@@ -724,7 +750,7 @@ function resultMarkup(album) {
 function artistResultMarkup(artist) {
   const initial = [...artist.artistName][0] || '♫';
   const score = artistScoreInfo(artist);
-  const scoreLabel = score.average == null ? 'No rated songs yet' : `${formatAverage(score.average)} / 10 · ${score.count} rated songs`;
+  const scoreLabel = artistScoreLabel(score);
   const saved = isArtistSaved(artist.artistId);
   return `<div class="artist-result"><button class="artist-result-open" type="button" data-artist-id="${artist.artistId}"><span class="artist-result-avatar" aria-hidden="true">${escapeHTML(initial)}</span><span class="artist-result-info"><span class="artist-result-name">${escapeHTML(artist.artistName)}</span><span class="artist-result-meta">${escapeHTML(artist.primaryGenreName || 'Artist')}</span><span class="artist-result-score">${escapeHTML(scoreLabel)}</span></span><span class="artist-result-arrow" aria-hidden="true">↗</span></button><button class="artist-save-button" type="button" data-save-artist-id="${artist.artistId}" aria-pressed="${saved}" ${saved ? 'disabled' : ''}>${saved ? 'Saved' : 'Save'}</button></div>`;
 }
@@ -734,17 +760,20 @@ function renderArtistScores() {
     const info = artistScoreInfo(currentArtist);
     const average = info.average == null ? '—' : formatAverage(info.average);
     const summary = info.count
-      ? `Based on ${info.count} rated song${info.count === 1 ? '' : 's'} across ${info.albums} saved album${info.albums === 1 ? '' : 's'}.`
-      : 'Rate songs on this artist’s saved albums to build an average.';
-    $('#artist-score').innerHTML = `<div class="artist-score-kicker">AVERAGE OF YOUR RATED SONGS</div><div class="artist-score-value"><strong>${average}</strong><span>/ 10</span></div><p>${summary}</p>`;
+      ? info.mode === 'releases'
+        ? `The average of ${info.count} rated release${info.count === 1 ? '' : 's'}; each release counts equally.`
+        : `Based on ${info.count} rated song${info.count === 1 ? '' : 's'} across ${info.records} saved release${info.records === 1 ? '' : 's'}.`
+      : info.mode === 'releases'
+        ? 'Rate songs on saved albums, EPs, or singles to build a release average.'
+        : 'Rate songs on this artist’s saved releases to build an average.';
+    const kicker = info.mode === 'releases' ? 'AVERAGE OF RELEASE AVERAGES' : 'AVERAGE OF YOUR RATED SONGS';
+    $('#artist-score').innerHTML = `<div class="artist-score-kicker">${kicker}</div><div class="artist-score-value"><strong>${average}</strong><span>/ 10</span></div><p>${summary}</p>`;
   }
   $('#artist-results').querySelectorAll('[data-artist-id]').forEach(button => {
     const artist = searchArtistMatches.find(item => String(item.artistId) === button.dataset.artistId);
     if (!artist) return;
     const info = artistScoreInfo(artist);
-    $('.artist-result-score', button).textContent = info.average == null
-      ? 'No rated songs yet'
-      : `${formatAverage(info.average)} / 10 · ${info.count} rated songs`;
+    $('.artist-result-score', button).textContent = artistScoreLabel(info);
   });
   updateArtistSaveControls();
 }
@@ -1303,6 +1332,8 @@ $('#settings-panel').addEventListener('click', event => {
   if (modeButton) applyTheme(modeButton.dataset.themeMode);
   const accentButton = event.target.closest('[data-accent-choice]');
   if (accentButton) applyAccentTheme(accentButton.dataset.accentChoice);
+  const artistRatingButton = event.target.closest('[data-artist-rating-mode]');
+  if (artistRatingButton) applyArtistRatingMode(artistRatingButton.dataset.artistRatingMode);
 });
 document.addEventListener('pointerdown', event => {
   if (!$('#settings-panel').hidden && !$('.settings-wrap').contains(event.target)) setSettingsOpen(false);
@@ -1322,5 +1353,6 @@ document.querySelector('.page-nav').addEventListener('click', event => {
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
 applyTheme(document.documentElement.dataset.theme || 'dark', false);
 applyAccentTheme(document.documentElement.dataset.accent || 'forest', false);
+applyArtistRatingMode(artistRatingMode, false);
 renderLibrary();
 initializeAuth();

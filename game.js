@@ -10,6 +10,7 @@ const RELEASE_THEME_KEY = 'side-a-release-theme-v1';
 const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
 const COLOR_INTENSITY_KEY = 'side-a-color-intensity-v1';
 const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
+const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
 const EXTRA_ACCENT_THEMES = [
   {id: 'sakura', name: 'Sakura'},
   {id: 'lavender', name: 'Lavender'},
@@ -57,7 +58,8 @@ const COLLECTION_TABLE = 'side_a_collections';
 const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 const API = 'https://itunes.apple.com';
 const CATALOG_PROVIDERS = ['itunes', 'spotify', 'apple'];
-let catalogProvider = loadCatalogProvider();
+const catalogProvider = 'itunes';
+let playbackProvider = loadPlaybackProvider();
 const catalogTokenCache = new Map();
 const catalogTokenRequests = new Map();
 const communityRatingCache = new Map();
@@ -154,9 +156,13 @@ function normalizeCatalogProvider(provider) {
   return CATALOG_PROVIDERS.includes(provider) ? provider : 'itunes';
 }
 
-function loadCatalogProvider() {
-  try { return normalizeCatalogProvider(localStorage.getItem(CATALOG_PROVIDER_KEY)); }
-  catch { return 'itunes'; }
+function normalizePlaybackProvider(provider) {
+  return provider === 'apple' ? 'apple' : 'spotify';
+}
+
+function loadPlaybackProvider() {
+  try { return normalizePlaybackProvider(localStorage.getItem(PLAYBACK_PROVIDER_KEY) || localStorage.getItem(CATALOG_PROVIDER_KEY)); }
+  catch { return 'spotify'; }
 }
 
 function catalogEntityId(provider, id) {
@@ -169,13 +175,17 @@ function catalogEntityParts(value, providerHint = 'itunes') {
 }
 
 function trackPlaybackLink(record, track) {
-  const providerHint = record.catalogProvider || catalogEntityParts(record.id, catalogProvider).provider;
-  const {provider, id} = catalogEntityParts(track.id, providerHint);
-  const service = provider === 'spotify' ? 'Spotify' : 'Apple Music';
-  const albumId = catalogEntityParts(record.id, provider).id;
-  const url = provider === 'spotify'
-    ? `spotify:track:${encodeURIComponent(id)}`
-    : `https://music.apple.com/us/album/${encodeURIComponent(albumId)}?i=${encodeURIComponent(id)}`;
+  const sourceProvider = record.catalogProvider || catalogEntityParts(record.id).provider;
+  const trackParts = catalogEntityParts(track.id, sourceProvider);
+  const albumParts = catalogEntityParts(record.id, sourceProvider);
+  const service = playbackProvider === 'apple' ? 'Apple Music' : 'Spotify';
+  const query = `${track.name || ''} ${track.artist || record.artist || ''}`.trim();
+  const appleSearchUrl = `https://music.apple.com/us/search?term=${encodeURIComponent(query)}`;
+  const url = playbackProvider === 'spotify'
+    ? `spotify:search:${encodeURIComponent(query).replace(/%20/g, '+')}`
+    : trackParts.provider === 'spotify' || albumParts.provider === 'spotify'
+      ? appleSearchUrl
+      : `https://music.apple.com/us/album/${encodeURIComponent(albumParts.id)}?i=${encodeURIComponent(trackParts.id)}`;
   return {service, url};
 }
 
@@ -413,14 +423,14 @@ function updateAuthUI() {
   $('#auth-switch').hidden = !configured || signedIn || passwordRecoveryMode;
   $('#password-reset-button').hidden = authMode !== 'signin';
   $('#signup-username-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
-  $('#signup-catalog-provider-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
+  $('#signup-playback-provider-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
   $('#signup-username').required = authMode === 'signup' && !signedIn && !passwordRecoveryMode;
-  $('#signup-catalog-provider').required = authMode === 'signup' && !signedIn && !passwordRecoveryMode;
+  $('#signup-playback-provider').required = authMode === 'signup' && !signedIn && !passwordRecoveryMode;
   $('#auth-email').type = authMode === 'signup' ? 'email' : 'text';
   $('#auth-email').autocomplete = authMode === 'signup' ? 'email' : 'username';
   $('#auth-identifier-label').childNodes[0].textContent = authMode === 'signup' ? 'Email' : 'Username or email';
   $('#auth-email').placeholder = authMode === 'signup' ? 'you@example.com' : 'Username or email';
-  $('#catalog-provider').value = normalizeCatalogProvider(catalogProvider);
+  $('#playback-provider').value = normalizePlaybackProvider(playbackProvider);
   if (passwordRecoveryMode) {
     $('#auth-title').textContent = 'Reset your password';
     $('#auth-description').textContent = 'Choose a new password for your account.';
@@ -444,8 +454,8 @@ async function loadAccountShelf(user, forceReload = false) {
   const guestRecords = records;
   const guestArtistList = savedArtists;
   currentUser = user;
-  catalogProvider = normalizeCatalogProvider(user.user_metadata?.catalog_provider || loadCatalogProvider());
-  try { localStorage.setItem(CATALOG_PROVIDER_KEY, catalogProvider); } catch {}
+  playbackProvider = normalizePlaybackProvider(user.user_metadata?.playback_provider || user.user_metadata?.catalog_provider || loadPlaybackProvider());
+  try { localStorage.setItem(PLAYBACK_PROVIDER_KEY, playbackProvider); } catch {}
   activeStorageKey = `${STORAGE_KEY}:${user.id}`;
   activeArtistStorageKey = `${ARTIST_STORAGE_KEY}:${user.id}`;
   const cachedRecords = loadRecords(activeStorageKey);
@@ -519,7 +529,7 @@ async function handleAuthSession(session) {
   if (!user) {
     accountShelfRequestId += 1;
     currentUser = null;
-    catalogProvider = loadCatalogProvider();
+    playbackProvider = loadPlaybackProvider();
     passwordRecoveryMode = false;
     activeStorageKey = STORAGE_KEY;
     activeArtistStorageKey = ARTIST_STORAGE_KEY;
@@ -567,7 +577,7 @@ async function submitAuth(event) {
   const identifier = $('#auth-email').value.trim();
   const password = $('#auth-password').value;
   const username = $('#signup-username').value.trim().toLowerCase();
-  const signupCatalogProvider = normalizeCatalogProvider($('#signup-catalog-provider').value);
+  const signupPlaybackProvider = normalizePlaybackProvider($('#signup-playback-provider').value);
   const submit = $('#auth-submit');
   if (authMode === 'signup' && !USERNAME_PATTERN.test(username)) {
     authMessage('Use a username with 3–20 letters, numbers, or underscores.', 'error');
@@ -579,7 +589,7 @@ async function submitAuth(event) {
   authMessage('');
   try {
     if (authMode === 'signup') {
-      const {data, error} = await supabaseClient.auth.signUp({email: identifier, password, options: {emailRedirectTo: window.location.origin, data: {username, catalog_provider: signupCatalogProvider}}});
+      const {data, error} = await supabaseClient.auth.signUp({email: identifier, password, options: {emailRedirectTo: window.location.origin, data: {username, playback_provider: signupPlaybackProvider}}});
       if (error) throw error;
       if (data.session) {
         $('#auth-dialog').close();
@@ -643,31 +653,27 @@ async function saveUsername(event) {
   }
 }
 
-async function saveCatalogProvider(event) {
-  const provider = normalizeCatalogProvider(event.target.value);
-  catalogProvider = provider;
-  catalogTokenCache.clear();
-  popularLoaded = false;
-  popularProvider = '';
-  popularRequestId++;
-  if (activePage === 'discover' && !discoverHasSearched) void loadPopularDiscover();
-  try { localStorage.setItem(CATALOG_PROVIDER_KEY, provider); } catch {}
-  const status = $('#catalog-provider-message');
-  status.textContent = 'Saving catalog preference…';
+async function savePlaybackProvider(event) {
+  const provider = normalizePlaybackProvider(event.target.value);
+  playbackProvider = provider;
+  try { localStorage.setItem(PLAYBACK_PROVIDER_KEY, provider); } catch {}
+  if (currentRecordId) renderDetail(currentRecordId);
+  const status = $('#playback-provider-message');
+  status.textContent = 'Saving music service preference…';
   status.className = 'auth-message';
   if (!currentUser || !supabaseClient) {
-    status.textContent = 'Catalog preference saved on this device.';
+    status.textContent = 'Music service preference saved on this device.';
     status.className = 'auth-message success';
     return;
   }
-  const {data, error} = await supabaseClient.auth.updateUser({data: {...(currentUser.user_metadata || {}), catalog_provider: provider}});
+  const {data, error} = await supabaseClient.auth.updateUser({data: {...(currentUser.user_metadata || {}), playback_provider: provider}});
   if (error) {
     status.textContent = `Could not save preference: ${error.message}`;
     status.className = 'auth-message error';
     return;
   }
-  currentUser = data.user || {...currentUser, user_metadata: {...(currentUser.user_metadata || {}), catalog_provider: provider}};
-  status.textContent = 'Catalog preference saved to your account.';
+  currentUser = data.user || {...currentUser, user_metadata: {...(currentUser.user_metadata || {}), playback_provider: provider}};
+  status.textContent = 'Music service preference saved to your account.';
   status.className = 'auth-message success';
 }
 
@@ -1941,35 +1947,13 @@ async function openSharedReleaseFromUrl() {
   }
 }
 
-async function searchAlbums(query, limit = 24, provider = catalogProvider) {
-  provider = normalizeCatalogProvider(provider);
-  if (provider === 'spotify') {
-    const params = new URLSearchParams({q: query, type: 'album', limit: String(Math.min(limit, 50)), market: 'US'});
-    const data = await requestMusicCatalog(provider, `https://api.spotify.com/v1/search?${params}`);
-    return (data.albums?.items || []).map(normalizeSpotifyAlbum).filter(item => item.collectionId && item.collectionName);
-  }
-  if (provider === 'apple') {
-    const params = new URLSearchParams({term: query, types: 'albums', limit: String(Math.min(limit, 25))});
-    const data = await requestMusicCatalog(provider, `https://api.music.apple.com/v1/catalog/us/search?${params}`);
-    return (data.results?.albums?.data || []).map(normalizeAppleAlbum).filter(item => item.collectionId && item.collectionName);
-  }
+async function searchAlbums(query, limit = 24) {
   const params = new URLSearchParams({term: query, entity: 'album', media: 'music', limit: String(limit), country: 'us'});
   const data = await requestCatalog(`${API}/search?${params}`);
   return (data.results || []).filter(item => item.collectionId && item.collectionName).map(item => ({...item, catalogProvider: 'itunes'}));
 }
 
-async function searchArtists(query, provider = catalogProvider) {
-  provider = normalizeCatalogProvider(provider);
-  if (provider === 'spotify') {
-    const params = new URLSearchParams({q: query, type: 'artist', limit: '12', market: 'US'});
-    const data = await requestMusicCatalog(provider, `https://api.spotify.com/v1/search?${params}`);
-    return (data.artists?.items || []).map(artist => ({artistId: catalogEntityId(provider, artist.id), artistName: artist.name, primaryGenreName: artist.genres?.[0] || '', catalogProvider: provider}));
-  }
-  if (provider === 'apple') {
-    const params = new URLSearchParams({term: query, types: 'artists', limit: '12'});
-    const data = await requestMusicCatalog(provider, `https://api.music.apple.com/v1/catalog/us/search?${params}`);
-    return (data.results?.artists?.data || []).map(artist => ({artistId: catalogEntityId(provider, artist.id), artistName: artist.attributes?.name || '', primaryGenreName: artist.attributes?.genreNames?.[0] || '', catalogProvider: provider}));
-  }
+async function searchArtists(query) {
   const params = new URLSearchParams({term: query, entity: 'musicArtist', media: 'music', limit: '12', country: 'us'});
   const data = await requestCatalog(`${API}/search?${params}`);
   return (data.results || []).filter(item => item.artistId && item.artistName).map(item => ({...item, catalogProvider: 'itunes'}));
@@ -2006,48 +1990,14 @@ function popularArtistFromSeed(seed, provider = 'itunes') {
   } : null;
 }
 
-async function getPopularCatalogItems(provider) {
-  if (provider === 'apple') {
-    const params = new URLSearchParams({types: 'albums', chart: 'most-played', limit: '12'});
-    const data = await requestMusicCatalog(provider, `https://api.music.apple.com/v1/catalog/us/charts?${params}`);
-    const chartAlbums = data.results?.albums?.[0]?.data || [];
-    const albums = chartAlbums.map(normalizeAppleAlbum).filter(album => album.collectionId && album.collectionName);
-    const artists = chartAlbums.map(item => {
-      const attributes = item.attributes || {};
-      return attributes.artistId && attributes.artistName ? {
-        artistId: catalogEntityId(provider, attributes.artistId), artistName: attributes.artistName,
-        primaryGenreName: attributes.genreNames?.[0] || '', catalogProvider: provider
-      } : null;
-    }).filter(Boolean);
-    return {albums, artists: artists.filter((artist, index) => artists.findIndex(item => item.artistId === artist.artistId) === index)};
-  }
-
+async function getPopularCatalogItems() {
   const seeds = await fetchPopularAlbumSeeds();
-  if (provider === 'itunes') {
-    const albums = seeds.map(seed => ({
-      collectionId: popularReleaseId(seed), catalogProvider: provider, collectionName: seed.name || '', artistName: seed.artistName || '',
-      artistId: popularArtistId(seed) || null, artworkUrl100: seed.artworkUrl100 || '', releaseDate: seed.releaseDate || '',
-      trackCount: seed.trackCount || 0, collectionType: 'album'
-    })).filter(album => album.collectionId && album.collectionName);
-    const artists = seeds.map(seed => popularArtistFromSeed(seed, provider)).filter(Boolean);
-    return {albums, artists: artists.filter((artist, index) => artists.findIndex(item => item.artistId === artist.artistId) === index)};
-  }
-
-  await getCatalogToken(provider);
-  const artistSeeds = [...new Map(seeds.filter(seed => seed.artistName).map(seed => [normalizeArtistName(seed.artistName), seed])).values()].slice(0, 8);
-  const [albumResults, artistResults] = await Promise.all([
-    Promise.all(seeds.slice(0, 10).map(seed => searchAlbums(`${seed.name} ${seed.artistName}`, 5, provider).then(items => ({seed, items})).catch(() => ({seed, items: []})))),
-    Promise.all(artistSeeds.map(seed => searchArtists(seed.artistName, provider).then(items => ({seed, items})).catch(() => ({seed, items: []}))))
-  ]);
-  const albums = albumResults.map(({seed, items}) => {
-    const title = normalizeArtistName(seed.name);
-    const artist = normalizeArtistName(seed.artistName);
-    return items.find(item => normalizeArtistName(item.collectionName) === title && normalizeArtistName(item.artistName) === artist)
-      || items.find(item => normalizeArtistName(item.collectionName) === title)
-      || items[0]
-      || null;
-  }).filter(Boolean).filter((album, index, list) => list.findIndex(item => String(item.collectionId) === String(album.collectionId)) === index);
-  const artists = artistResults.map(({seed, items}) => items.find(item => normalizeArtistName(item.artistName) === normalizeArtistName(seed.artistName)) || items[0]).filter(Boolean);
+  const albums = seeds.map(seed => ({
+    collectionId: popularReleaseId(seed), catalogProvider: 'itunes', collectionName: seed.name || '', artistName: seed.artistName || '',
+    artistId: popularArtistId(seed) || null, artworkUrl100: seed.artworkUrl100 || '', releaseDate: seed.releaseDate || '',
+    trackCount: seed.trackCount || 0, collectionType: 'album'
+  })).filter(album => album.collectionId && album.collectionName);
+  const artists = seeds.map(seed => popularArtistFromSeed(seed, 'itunes')).filter(Boolean);
   return {albums, artists: artists.filter((artist, index) => artists.findIndex(item => item.artistId === artist.artistId) === index)};
 }
 
@@ -2962,7 +2912,7 @@ async function discoverRelatedEdition(record) {
   try {
     const baseTitle = normalizeEditionTitle(record.title);
     if (!baseTitle) return;
-    const provider = normalizeCatalogProvider(record.catalogProvider || catalogEntityParts(record.id).provider);
+    const provider = 'itunes';
     const results = await searchAlbums(`${record.title} ${record.artist}`, 50, provider);
     if (requestId !== editionLookupRequestId || String(currentRecordId) !== recordId) return;
     const baseSearchTitle = editionSearchTitle(record.title);
@@ -3410,7 +3360,7 @@ $('#auth-dialog').addEventListener('click', event => {
 });
 $('#auth-form').addEventListener('submit', submitAuth);
 $('#username-form').addEventListener('submit', saveUsername);
-$('#catalog-provider').addEventListener('change', saveCatalogProvider);
+$('#playback-provider').addEventListener('change', savePlaybackProvider);
 $('#password-reset-button').addEventListener('click', sendPasswordReset);
 $('#recovery-form').addEventListener('submit', submitPasswordRecovery);
 $('#password-change-form').addEventListener('submit', changePassword);

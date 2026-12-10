@@ -15,7 +15,7 @@ EP labels are inferred from track count (six tracks or fewer), so some short alb
 
 ## Run it
 
-Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection and use Apple's public iTunes Search API. There is no account or server; the saved collection stays in the browser and device where you use the site.
+Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection and use Apple's public iTunes Search API with its callback response for browser compatibility. There is no account or server; the saved collection stays in the browser and device where you use the site.
 
 ## Files
 

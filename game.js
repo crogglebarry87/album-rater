@@ -9,6 +9,30 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const artwork = (url, size = 600) => url ? url.replace(/\d+x\d+bb\./, `${size}x${size}bb.`) : '';
 
+function requestCatalog(url) {
+  return new Promise((resolve, reject) => {
+    const callback = `sideACallback_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const script = document.createElement('script');
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timeout);
+      script.remove();
+      delete window[callback];
+    };
+    const finish = (handler, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      handler(value);
+    };
+    const timeout = setTimeout(() => finish(reject, new Error('The catalog took too long to respond.')), 15000);
+    window[callback] = data => finish(resolve, data);
+    script.onerror = () => finish(reject, new Error('The catalog could not be reached.'));
+    script.src = `${url}${url.includes('?') ? '&' : '?'}callback=${encodeURIComponent(callback)}`;
+    document.head.appendChild(script);
+  });
+}
+
 function loadRecords() {
   try {
     const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
@@ -33,17 +57,13 @@ function escapeAttr(value) { return escapeHTML(value).replace(/`/g, '&#96;'); }
 
 async function lookupTracks(collectionId) {
   const url = `${API}/lookup?id=${encodeURIComponent(collectionId)}&entity=song&limit=200`;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error('Could not load track list.');
-  const data = await response.json();
+  const data = await requestCatalog(url);
   return (data.results || []).filter(item => item.wrapperType === 'track' && item.kind === 'song').map(item => ({id: item.trackId, name: item.trackName, artist: item.artistName, rating: null, number: item.trackNumber || 0}));
 }
 
 async function searchAlbums(query) {
   const params = new URLSearchParams({term: query, entity: 'album', media: 'music', limit: '24', country: 'us'});
-  const response = await fetch(`${API}/search?${params}`);
-  if (!response.ok) throw new Error('Search is temporarily unavailable. Try again in a moment.');
-  const data = await response.json();
+  const data = await requestCatalog(`${API}/search?${params}`);
   return (data.results || []).filter(item => item.collectionId && item.collectionName && (!item.trackCount || item.trackCount > 1));
 }
 
@@ -76,7 +96,7 @@ async function onSearch(event) {
     showMessage(albums.length ? `${albums.length} records found` : 'No records found. Try another album or artist.');
     $('#search-results').innerHTML = albums.slice(0, 12).map(resultMarkup).join('');
   } catch (error) {
-    showMessage(`${error.message} Check your connection and try again.`, 'error');
+    showMessage(`${error.message} Check your connection or try again later.`, 'error');
   } finally {
     button.disabled = false;
     button.querySelector('span').textContent = 'Search';

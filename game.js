@@ -101,7 +101,6 @@ let statsComparisons = [];
 let statsChartType = 'bar';
 const STATS_MAX_COMPARISONS = 5;
 let songMatchup = null;
-const songMatchupHistory = new Map();
 let activeFilter = 'all';
 let shelfRows = loadShelfRows();
 let activeShelfFilterRowId = null;
@@ -2217,12 +2216,8 @@ function ratedShelfSongs() {
     .map(({record, track, key}) => ({key, recordId: String(record.id), trackId: String(track.id), name: track.name, artist: track.artist || record.artist, release: record.title, artwork: record.artwork, rating: Number(track.rating)}));
 }
 
-function matchupPairKey(first, second) {
-  return [first.key, second.key].sort().join('::');
-}
-
 function matchupEloAdjustment(chosenRating, otherRating) {
-  const expectedWin = 1 / (1 + 10 ** ((otherRating - chosenRating) / 4));
+  const expectedWin = 1 / (1 + 10 ** ((otherRating - chosenRating) / 2));
   return Math.max(0.01, Math.round(0.4 * (1 - expectedWin) * 100) / 100);
 }
 
@@ -2266,14 +2261,8 @@ function chooseSongMatchup() {
   const second = songs.filter(song => song.key !== first.key)[Math.floor(Math.random() * (songs.length - 1))];
   const pair = [first, second];
   pair.sort((a, b) => a.key.localeCompare(b.key));
-  const key = matchupPairKey(pair[0], pair[1]);
-  const prior = songMatchupHistory.get(key);
-  const unchanged = prior && prior.firstRating === pair[0].rating && prior.secondRating === pair[1].rating;
-  const adjustments = unchanged && prior.adjustments
-    ? prior.adjustments.map(amount => Math.max(0.01, Math.round(amount * 50) / 100))
-    : [matchupEloAdjustment(pair[0].rating, pair[1].rating), matchupEloAdjustment(pair[1].rating, pair[0].rating)];
-  songMatchupHistory.set(key, {firstRating: pair[0].rating, secondRating: pair[1].rating, adjustments});
-  songMatchup = {key, songs: pair, adjustments};
+  const adjustments = [matchupEloAdjustment(pair[0].rating, pair[1].rating), matchupEloAdjustment(pair[1].rating, pair[0].rating)];
+  songMatchup = {songs: pair, adjustments};
   renderSongMatchup();
 }
 

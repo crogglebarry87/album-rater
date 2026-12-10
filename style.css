@@ -412,3 +412,4 @@ body.is-shelf-dragging{user-select:none}
 
 .remove-button.add-record-button{color:var(--green-dark)}
 html[data-theme="dark"] .remove-button.add-record-button{color:var(--green)}
+.edition-toggle{flex-wrap:wrap}

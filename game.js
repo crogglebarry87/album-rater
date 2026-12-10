@@ -1030,8 +1030,8 @@ async function lookupTracks(collectionId) {
   return (data.results || []).filter(item => item.wrapperType === 'track' && item.kind === 'song').map(item => ({id: item.trackId, name: item.trackName, artist: item.artistName, rating: null, number: item.trackNumber || 0, originalNumber: item.trackNumber || 0}));
 }
 
-async function searchAlbums(query) {
-  const params = new URLSearchParams({term: query, entity: 'album', media: 'music', limit: '24', country: 'us'});
+async function searchAlbums(query, limit = 24) {
+  const params = new URLSearchParams({term: query, entity: 'album', media: 'music', limit: String(limit), country: 'us'});
   const data = await requestCatalog(`${API}/search?${params}`);
   return (data.results || []).filter(item => item.collectionId && item.collectionName);
 }
@@ -1161,12 +1161,25 @@ function normalizeArtistName(name) {
   return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
 
-function isDeluxeEdition(title) {
-  return /\b(deluxe|expanded|anniversary|bonus tracks?|special edition|super deluxe|complete edition)\b/i.test(String(title || ''));
+function normalizeEditionTitle(title) {
+  return normalizeArtistName(String(title || '').replace(/\b(super deluxe|deluxe|expanded|anniversary|bonus tracks?|special|complete|standard|edition|version|remaster(?:ed)?|explicit|clean|mono|stereo|digital)\b/gi, ''));
 }
 
-function normalizeEditionTitle(title) {
-  return normalizeArtistName(String(title || '').replace(/\b(deluxe|expanded|anniversary|bonus tracks?|special edition|super deluxe|complete edition|edition|version|remastered)\b/gi, ''));
+function editionSearchTitle(title) {
+  return String(title || '')
+    .replace(/[\[(][^)\]]*(?:super deluxe|deluxe|expanded|anniversary|bonus track|special edition|complete edition|standard edition|remaster|explicit|clean)[^)\]]*[\])]/gi, ' ')
+    .replace(/\b(super deluxe|deluxe|expanded|anniversary|bonus tracks?|special edition|complete edition|standard edition|remaster(?:ed)?|explicit|clean)\b/gi, ' ')
+    .replace(/[\s\-–—:]+$/g, '').trim();
+}
+
+function editionButtonLabel(edition, index) {
+  const marker = String(edition.title || '').match(/\b(super deluxe(?: edition)?|deluxe(?: edition)?|bonus tracks?(?: version)?|expanded(?: edition)?|anniversary(?: edition)?|special edition|complete edition|standard edition|remastered?|explicit|clean|mono|stereo|digital)\b/i);
+  if (marker) return marker[0].replace(/\b\w/g, character => character.toUpperCase());
+  const title = String(edition.title || '');
+  const opening = Math.max(title.lastIndexOf('('), title.lastIndexOf('['));
+  const suffix = opening >= 0 && (title.endsWith(')') || title.endsWith(']')) ? title.slice(opening + 1, -1) : '';
+  if (suffix) return suffix.trim();
+  return index === 0 ? 'Standard edition' : `Edition ${index + 1}`;
 }
 
 function releaseType(item) {
@@ -1502,8 +1515,12 @@ function renderDetail(id) {
     toggle.className = 'edition-toggle';
     toggle.setAttribute('role', 'group');
     toggle.setAttribute('aria-label', 'Release edition');
-    toggle.innerHTML = editions.map(item => {
-      const label = isDeluxeEdition(item.title) ? 'Deluxe edition' : 'Standard edition';
+    const editionLabels = editions.map(editionButtonLabel);
+    const editionLabelCounts = new Map();
+    editionLabels.forEach(label => editionLabelCounts.set(label, (editionLabelCounts.get(label) || 0) + 1));
+    toggle.innerHTML = editions.map((item, index) => {
+      const rawLabel = editionLabels[index];
+      const label = escapeHTML(editionLabelCounts.get(rawLabel) > 1 ? `${rawLabel} ${item.year || index + 1}` : rawLabel);
       const selected = String(item.id) === String(currentEditionId);
       return `<button type="button" class="edition-toggle-button" data-edition-id="${escapeAttr(item.id)}" aria-pressed="${selected}">${label}</button>`;
     }).join('');
@@ -1563,42 +1580,49 @@ function syncEditionRatings(record) {
 }
 
 async function discoverRelatedEdition(record) {
-  if (String(record.type).toUpperCase() === 'SINGLE' || record.editionLookupDone || record.relatedEditions?.length) return;
+  const recordId = String(record.id);
+  if (String(record.type).toUpperCase() === 'SINGLE' || record.editionLookupComplete) return;
   const requestId = ++editionLookupRequestId;
   try {
     const baseTitle = normalizeEditionTitle(record.title);
     if (!baseTitle) return;
-    const results = await searchAlbums(`${record.title} ${record.artist}`);
-    if (requestId !== editionLookupRequestId || String(currentRecordId) !== String(record.id)) return;
-    const isCurrentDeluxe = isDeluxeEdition(record.title);
-    const candidate = results.find(item => {
+    const results = await searchAlbums(`${record.title} ${record.artist}`, 50);
+    if (requestId !== editionLookupRequestId || String(currentRecordId) !== recordId) return;
+    const baseSearchTitle = editionSearchTitle(record.title);
+    const hasDistinctBaseTitle = normalizeArtistName(baseSearchTitle) !== normalizeArtistName(record.title);
+    const baseResults = baseSearchTitle && hasDistinctBaseTitle ? await searchAlbums(`${baseSearchTitle} ${record.artist}`, 50) : [];
+    if (requestId !== editionLookupRequestId || String(currentRecordId) !== recordId) return;
+    const allResults = [...new Map([...results, ...baseResults].map(item => [String(item.collectionId), item])).values()];
+    const candidates = allResults.filter(item => {
       const type = releaseType(item);
       return String(item.collectionId) !== String(record.id) &&
         normalizeEditionTitle(item.collectionName) === baseTitle &&
         normalizeArtistName(item.artistName) === normalizeArtistName(record.artist) &&
-        type !== 'SINGLE' && (record.type === 'EP' ? type === 'EP' : type === 'ALBUM') &&
-        isDeluxeEdition(item.collectionName) !== isCurrentDeluxe;
+        type !== 'SINGLE' && (record.type === 'EP' ? type === 'EP' : type === 'ALBUM');
     });
-    if (!candidate) {
-      record.editionLookupDone = true;
-      saveRecords();
-      return;
+    record.relatedEditions ||= [];
+    const knownIds = new Set([String(record.id), ...record.relatedEditions.map(edition => String(edition.id))]);
+    for (const candidate of candidates) {
+      if (knownIds.has(String(candidate.collectionId))) continue;
+      const tracks = await lookupTracks(candidate.collectionId);
+      if (requestId !== editionLookupRequestId || String(currentRecordId) !== recordId) return;
+      record.relatedEditions.push({
+        id: candidate.collectionId,
+        title: candidate.collectionName,
+        artist: candidate.artistName,
+        artistId: candidate.artistId || candidate.collectionArtistId || record.artistId || null,
+        artwork: artwork(candidate.artworkUrl100, 600),
+        year: candidate.releaseDate?.slice(0, 4) || '',
+        type: releaseType(candidate),
+        tracks
+      });
+      knownIds.add(String(candidate.collectionId));
     }
-    const tracks = await lookupTracks(candidate.collectionId);
-    if (requestId !== editionLookupRequestId || String(currentRecordId) !== String(record.id)) return;
-    record.relatedEditions = [{
-      id: candidate.collectionId,
-      title: candidate.collectionName,
-      artist: candidate.artistName,
-      artistId: candidate.artistId || candidate.collectionArtistId || record.artistId || null,
-      artwork: artwork(candidate.artworkUrl100, 600),
-      year: candidate.releaseDate?.slice(0, 4) || '',
-      type: releaseType(candidate),
-      tracks
-    }];
     record.editionLookupDone = true;
+    record.editionLookupComplete = true;
     syncEditionRatings(record);
-    saveRecords();
+    if (records.some(item => String(item.id) === String(record.id))) saveRecords();
+    else renderDetail(record.id);
   } catch {
     // Keep lookup retryable when the catalog is temporarily unavailable.
   }

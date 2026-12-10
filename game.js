@@ -690,6 +690,8 @@ function showSuggestionStatus(message) {
 }
 
 function hideSearchSuggestions() {
+  clearTimeout(searchTimer);
+  searchTimer = null;
   suggestionRequestId++;
   liveSuggestions = [];
   activeSuggestionIndex = -1;
@@ -815,6 +817,7 @@ async function performSearch(query, requestId) {
 
 function scheduleSearch() {
   clearTimeout(searchTimer);
+  searchTimer = null;
   searchRequestId++;
   const button = $('#search-button');
   button.disabled = false;
@@ -824,7 +827,16 @@ function scheduleSearch() {
   if (query.length < 2) return;
   const requestId = ++suggestionRequestId;
   showSuggestionStatus('Finding popular matches…');
-  searchTimer = setTimeout(() => performSuggestions(query, requestId), 250);
+  searchTimer = setTimeout(() => {
+    searchTimer = null;
+    performSuggestions(query, requestId);
+  }, 250);
+}
+
+function revealSearchSuggestions() {
+  const query = $('#search-input').value.trim();
+  if (query.length < 2 || !$('#search-suggestions').hidden || searchTimer !== null) return;
+  scheduleSearch();
 }
 
 function onSearch(event) {
@@ -1042,11 +1054,13 @@ $('#search-form').addEventListener('submit', onSearch);
 $('#search-form').addEventListener('click', event => {
   if (event.target.closest('button, select, #search-suggestions')) return;
   $('#search-input').focus();
+  revealSearchSuggestions();
 });
 document.addEventListener('change', event => {
   if (event.target.matches('.search-sort-select')) setSearchSort(event.target.value);
 });
 $('#search-input').addEventListener('input', scheduleSearch);
+$('#search-input').addEventListener('focus', revealSearchSuggestions);
 $('#search-input').addEventListener('keydown', event => {
   if ($('#search-suggestions').hidden) return;
   if (event.key === 'ArrowDown' && liveSuggestions.length) {

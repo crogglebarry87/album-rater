@@ -59,6 +59,8 @@ let activeSuggestionIndex = -1;
 let artistRequestId = 0;
 let supabaseClient = null;
 let currentUser = null;
+let accountShelfRequestId = 0;
+let passwordRecoveryMode = false;
 let activeStorageKey = STORAGE_KEY;
 let activeArtistStorageKey = ARTIST_STORAGE_KEY;
 let cloudSaveQueue = Promise.resolve();
@@ -116,11 +118,34 @@ function saveCloudRecords(userId, albums = records, artists = savedArtists) {
   cloudSaveQueue = cloudSaveQueue.catch(() => {}).then(async () => {
     if (!currentUser || currentUser.id !== userId) return;
     $('#account-sync-status').textContent = 'Saving your shelf…';
-    const {error} = await supabaseClient.from(COLLECTION_TABLE).upsert({user_id: userId, albums: snapshot, artists: artistSnapshot, updated_at: new Date().toISOString()}, {onConflict: 'user_id'});
+    const controller = new AbortController();
+    let timeout;
+    const request = Promise.resolve(supabaseClient.from(COLLECTION_TABLE)
+      .upsert({user_id: userId, albums: snapshot, artists: artistSnapshot, updated_at: new Date().toISOString()}, {onConflict: 'user_id'})
+      .abortSignal(controller.signal));
+    const timedOut = new Promise((_, reject) => {
+      timeout = setTimeout(() => {
+        controller.abort();
+        reject(Object.assign(new Error('The request timed out.'), {name: 'TimeoutError'}));
+      }, 15000);
+    });
+    let result;
+    try {
+      result = await Promise.race([request, timedOut]);
+    } finally {
+      clearTimeout(timeout);
+    }
+    const {error} = result;
     if (error) throw error;
-    if (currentUser?.id === userId) $('#account-sync-status').textContent = 'Your shelf is synced to your account.';
+    if (currentUser?.id === userId) {
+      $('#account-sync-status').textContent = 'Your shelf is synced to your account.';
+      $('#retry-cloud-shelf').hidden = true;
+    }
   }).catch(error => {
-    if (currentUser?.id === userId) $('#account-sync-status').textContent = `Sync failed: ${error.message}`;
+    if (currentUser?.id === userId) {
+      $('#account-sync-status').textContent = `Sync failed: ${error.message}`;
+      $('#retry-cloud-shelf').hidden = false;
+    }
   });
   return cloudSaveQueue;
 }
@@ -155,7 +180,9 @@ function resetPasswordVisibility() {
     ['auth-password', 'password-toggle', 'password'],
     ['current-password', 'current-password-toggle', 'current password'],
     ['new-password', 'new-password-toggle', 'new password'],
-    ['confirm-new-password', 'confirm-new-password-toggle', 'confirmed password']
+    ['confirm-new-password', 'confirm-new-password-toggle', 'confirmed password'],
+    ['recovery-new-password', 'recovery-new-password-toggle', 'new password'],
+    ['recovery-confirm-password', 'recovery-confirm-password-toggle', 'confirmed password']
   ].forEach(([inputId, toggleId, label]) => {
     $(`#${inputId}`).type = 'password';
     $(`#${toggleId}`).setAttribute('aria-label', `Show ${label}`);
@@ -178,11 +205,16 @@ function updateAuthUI() {
   const configured = Boolean(supabaseClient);
   const signedIn = Boolean(currentUser);
   $('#auth-config-note').hidden = configured;
-  $('#auth-form-panel').hidden = !configured || signedIn;
-  $('#auth-signed-in').hidden = !signedIn;
-  $('#auth-switch').hidden = !configured || signedIn;
+  $('#auth-form-panel').hidden = !configured || signedIn || passwordRecoveryMode;
+  $('#auth-signed-in').hidden = !signedIn || passwordRecoveryMode;
+  $('#auth-recovery-panel').hidden = !passwordRecoveryMode;
+  $('#auth-switch').hidden = !configured || signedIn || passwordRecoveryMode;
+  $('#password-reset-button').hidden = authMode !== 'signin';
   $('#account-button').textContent = signedIn ? 'My account' : 'Sign in';
-  if (signedIn) {
+  if (passwordRecoveryMode) {
+    $('#auth-title').textContent = 'Reset your password';
+    $('#auth-description').textContent = 'Choose a new password for your account.';
+  } else if (signedIn) {
     $('#auth-title').textContent = 'Your account';
     $('#auth-description').textContent = 'Your records and saved artists are connected to this account.';
     $('#auth-email-display').textContent = currentUser.email || 'Signed in';
@@ -197,6 +229,7 @@ function updateAuthUI() {
 
 async function loadAccountShelf(user, forceReload = false) {
   if (!forceReload && currentUser?.id === user?.id) return;
+  const requestId = ++accountShelfRequestId;
   const guestRecords = records;
   const guestArtistList = savedArtists;
   currentUser = user;
@@ -227,6 +260,7 @@ async function loadAccountShelf(user, forceReload = false) {
     clearTimeout(timeout);
   }
   const {data, error} = result;
+  if (requestId !== accountShelfRequestId || currentUser?.id !== user.id) return;
   if (error) {
     records = cachedRecords.length ? cachedRecords : guestRecords;
     savedArtists = cachedArtists.length ? cachedArtists : guestArtistList;
@@ -242,21 +276,24 @@ async function loadAccountShelf(user, forceReload = false) {
   if (data && Array.isArray(data.albums)) {
     records = data.albums;
     savedArtists = Array.isArray(data.artists) ? data.artists : [];
+    $('#account-sync-status').textContent = 'Your shelf is synced to your account.';
   } else {
     records = cachedRecords.length ? cachedRecords : guestRecords;
     savedArtists = cachedArtists.length ? cachedArtists : guestArtistList;
-    await saveCloudRecords(user.id, records, savedArtists);
   }
   try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}
   try { localStorage.setItem(activeArtistStorageKey, JSON.stringify(savedArtists)); } catch {}
   $('#retry-cloud-shelf').hidden = true;
   renderLibrary();
+  if (!data) void saveCloudRecords(user.id, records, savedArtists);
 }
 
 async function handleAuthSession(session) {
   const user = session?.user || null;
   if (!user) {
+    accountShelfRequestId += 1;
     currentUser = null;
+    passwordRecoveryMode = false;
     activeStorageKey = STORAGE_KEY;
     activeArtistStorageKey = ARTIST_STORAGE_KEY;
     records = loadRecords(STORAGE_KEY);
@@ -274,7 +311,15 @@ function initializeAuth() {
     typeof config.publishableKey === 'string' && config.publishableKey.length > 10;
   if (configured && window.supabase?.createClient) {
     supabaseClient = window.supabase.createClient(config.url, config.publishableKey);
-    supabaseClient.auth.onAuthStateChange((_event, session) => {
+    supabaseClient.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        passwordRecoveryMode = true;
+        setTimeout(() => {
+          updateAuthUI();
+          if (!$('#auth-dialog').open) $('#auth-dialog').showModal();
+          $('#recovery-new-password').focus();
+        }, 0);
+      }
       setTimeout(() => handleAuthSession(session), 0);
     });
     supabaseClient.auth.getSession().then(({data, error}) => {
@@ -315,6 +360,57 @@ async function submitAuth(event) {
   } finally {
     submit.disabled = false;
     updateAuthUI();
+  }
+}
+
+async function sendPasswordReset() {
+  if (!supabaseClient) return;
+  const email = $('#auth-email').value.trim();
+  if (!$('#auth-email').checkValidity()) {
+    $('#auth-email').reportValidity();
+    return;
+  }
+  const button = $('#password-reset-button');
+  button.disabled = true;
+  button.textContent = 'Sending…';
+  authMessage('');
+  try {
+    const {error} = await supabaseClient.auth.resetPasswordForEmail(email, {redirectTo: window.location.origin});
+    if (error) throw error;
+    authMessage('If an account exists for that email, a password reset link is on its way.', 'success');
+  } catch (error) {
+    authMessage(error.message || 'Could not send a password reset email. Please try again.', 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Forgot password?';
+  }
+}
+
+async function submitPasswordRecovery(event) {
+  event.preventDefault();
+  if (!supabaseClient || !passwordRecoveryMode) return;
+  const newPassword = $('#recovery-new-password').value;
+  const confirmPassword = $('#recovery-confirm-password').value;
+  const button = $('#recovery-submit');
+  if (newPassword !== confirmPassword) {
+    accountMessage('#recovery-message', 'The new passwords do not match.', 'error');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Updating…';
+  accountMessage('#recovery-message', '');
+  try {
+    const {error} = await supabaseClient.auth.updateUser({password: newPassword});
+    if (error) throw error;
+    passwordRecoveryMode = false;
+    $('#recovery-form').reset();
+    updateAuthUI();
+    $('#auth-dialog').close();
+  } catch (error) {
+    accountMessage('#recovery-message', error.message || 'Could not update your password.', 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Set new password';
   }
 }
 
@@ -1310,6 +1406,8 @@ $('#auth-dialog').addEventListener('click', event => {
   if (event.target === $('#auth-dialog')) $('#auth-dialog').close();
 });
 $('#auth-form').addEventListener('submit', submitAuth);
+$('#password-reset-button').addEventListener('click', sendPasswordReset);
+$('#recovery-form').addEventListener('submit', submitPasswordRecovery);
 $('#password-change-form').addEventListener('submit', changePassword);
 $('#delete-account-button').addEventListener('click', openDeleteAccountConfirmation);
 $('#delete-account-cancel').addEventListener('click', cancelDeleteAccountConfirmation);
@@ -1321,12 +1419,16 @@ bindPasswordToggle('auth-password', 'password-toggle', 'password');
 bindPasswordToggle('current-password', 'current-password-toggle', 'current password');
 bindPasswordToggle('new-password', 'new-password-toggle', 'new password');
 bindPasswordToggle('confirm-new-password', 'confirm-new-password-toggle', 'confirmed password');
+bindPasswordToggle('recovery-new-password', 'recovery-new-password-toggle', 'new password');
+bindPasswordToggle('recovery-confirm-password', 'recovery-confirm-password-toggle', 'confirmed password');
 $('#auth-dialog').addEventListener('close', () => {
   resetPasswordVisibility();
+  $('#recovery-form').reset();
   $('#password-change-form').reset();
   cancelDeleteAccountConfirmation();
   accountMessage('#password-change-message', '');
   accountMessage('#delete-account-message', '');
+  accountMessage('#recovery-message', '');
 });
 $('#auth-switch').addEventListener('click', () => {
   resetPasswordVisibility();

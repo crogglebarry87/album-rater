@@ -119,7 +119,16 @@
           <div class="auth-message" id="auth-message" aria-live="polite"></div>
           <button class="auth-submit" id="auth-submit" type="submit">Sign in</button>
         </form>
+        <button class="auth-switch password-reset-button" id="password-reset-button" type="button">Forgot password?</button>
         <button class="auth-switch" id="auth-switch" type="button">New to Side A? Create an account</button>
+      </div>
+      <div class="auth-recovery-panel" id="auth-recovery-panel" hidden>
+        <form id="recovery-form">
+          <div class="auth-field"><label for="recovery-new-password">New password</label><div class="password-input-wrap"><input id="recovery-new-password" type="password" autocomplete="new-password" minlength="8" required><button class="password-toggle" id="recovery-new-password-toggle" type="button" aria-label="Show new password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="eye-shape" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle class="eye-shape" cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></div></div>
+          <div class="auth-field"><label for="recovery-confirm-password">Confirm new password</label><div class="password-input-wrap"><input id="recovery-confirm-password" type="password" autocomplete="new-password" minlength="8" required><button class="password-toggle" id="recovery-confirm-password-toggle" type="button" aria-label="Show confirmed password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="eye-shape" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle class="eye-shape" cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg></button></div></div>
+          <div class="auth-message" id="recovery-message" aria-live="polite"></div>
+          <button class="auth-submit" id="recovery-submit" type="submit">Set new password</button>
+        </form>
       </div>
       <div class="auth-signed-in" id="auth-signed-in" hidden>
         <div class="auth-email-display" id="auth-email-display"></div>

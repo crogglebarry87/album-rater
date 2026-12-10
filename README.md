@@ -15,7 +15,7 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 - Select an album, EP, or single result to open its track ratings; use the separate Add button to save it without opening.
 - Choose whether artist ratings average every rated song equally or average each rated album, EP, or single equally; the setting stays in this browser.
 - Save artists from search or their profile and find them in the Saved artists section of your shelf.
-- Change your account password or permanently delete your account from account settings; deletion requires typing the confirmation phrase.
+- Change your account password from account settings or request an email password reset; deletion requires typing the confirmation phrase.
 - Save singles, EPs, and albums to your shelf.
 - Add or remove as many horizontal shelf rows as you want, including multiple rows of the same type; the layout stays in this browser.
 - Filter each shelf row by one or more artists and albums, EPs, or singles; combining artist and release filters narrows the row to those releases by those artists.
@@ -49,7 +49,7 @@ The account system uses Supabase email and password authentication, with each us
 2. In the Supabase SQL Editor, run `supabase-setup.sql` to create the collection table and user-only access policies. If the table already exists, run the updated script again to add saved-artist storage.
 3. Install and sign in to the [Supabase CLI](https://supabase.com/docs/guides/cli), then deploy the secure account-deletion function from the repository: `supabase functions deploy delete-account --project-ref nmjkvoecknhoiolefofj`.
 4. In Supabase Authentication settings, add your deployed Render URL to the allowed redirect URLs.
-5. Redeploy the Render site. Visitors can create accounts and change passwords from account settings; account deletion is available once the Edge Function is deployed.
+5. Redeploy the Render site. Visitors can create accounts, change passwords from account settings, or request a password reset email from the sign-in screen. The reset email returns to the deployed site, so keep that URL in Supabase's allowed redirect URLs. Account deletion is available once the Edge Function is deployed.
 
 The publishable key is intended for browser use; never put a Supabase secret or service-role key in this file. The row policies keep each account's collection private. Existing browser-only records are copied to the account the first time a user signs in on that browser. Without Supabase configuration, the site continues to work with browser-only storage.
 

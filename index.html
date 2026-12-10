@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f2eb">
+  <title>Side A — your record shelf</title>
+  <link rel="preconnect" href="https://itunes.apple.com">
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="Side A home">
+        <span class="brand-mark">a</span><span>side<span class="brand-light">a</span></span>
+      </a>
+      <div class="side-label">YOUR LIBRARY</div>
+      <nav class="nav-list" aria-label="Library views">
+        <button class="nav-item active" data-filter="all"><span class="nav-icon">▦</span> All records <span class="nav-count" id="all-count">0</span></button>
+        <button class="nav-item" data-filter="rated"><span class="nav-icon">★</span> Rated</button>
+        <button class="nav-item" data-filter="unrated"><span class="nav-icon">◷</span> In progress</button>
+      </nav>
+      <div class="sidebar-bottom"><span class="tiny-vinyl">◉</span><span>Your taste, on record.</span></div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="crumb"><span>LIBRARY</span><span class="crumb-slash">/</span><strong id="view-name">All records</strong></div>
+        <div class="topbar-note"><span class="status-dot"></span> YOUR PERSONAL LISTENING LOG</div>
+      </header>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow">THE RECORD SHELF <span></span> <span id="today-label"></span></div>
+          <h1>Keep the ones<br>that <em>stay with you.</em></h1>
+          <p>Find an album or EP, rate each track, and see how the whole record adds up.</p>
+        </div>
+        <div class="hero-disc" aria-hidden="true"><div class="disc-grooves"><div class="disc-label">SIDE<br><b>A</b></div></div></div>
+      </section>
+
+      <section class="search-section" aria-label="Search music">
+        <div class="section-heading"><div><span class="section-kicker">START A NEW LIST</span><h2>Find a record</h2></div><span class="step-note">01 <i>—</i> SEARCH</span></div>
+        <form class="search-form" id="search-form">
+          <span class="search-symbol" aria-hidden="true">⌕</span>
+          <input id="search-input" type="search" placeholder="Search album or artist…" autocomplete="off" aria-label="Search albums and artists">
+          <button type="submit" id="search-button"><span>Search</span><b>↗</b></button>
+        </form>
+        <div class="search-hint">Search the music catalog, then add a record to your shelf.</div>
+        <div id="search-message" class="search-message" aria-live="polite"></div>
+        <div id="search-results" class="search-results" aria-live="polite"></div>
+      </section>
+
+      <section class="library-section">
+        <div class="section-heading library-heading"><div><span class="section-kicker">YOUR COLLECTION</span><h2 id="library-title">On your shelf <span id="shelf-count">0</span></h2></div><div class="sort-control"><span>ORDER</span><select id="sort-select" aria-label="Sort records"><option value="recent">Recently added</option><option value="title">Title A–Z</option><option value="artist">Artist A–Z</option><option value="rating">Highest rated</option></select></div></div>
+        <div class="album-grid" id="album-grid"></div>
+        <div id="empty-state" class="empty-state"><div class="empty-illustration"><span>◉</span><i>✳</i></div><h3>Your shelf is waiting.</h3><p>Search for a favorite record above to start building your collection.</p></div>
+      </section>
+      <footer class="page-footer"><span>SIDE A <i>·</i> LISTEN CLOSELY</span><span>YOUR RATINGS ARE SAVED ON THIS DEVICE</span></footer>
+    </main>
+  </div>
+
+  <dialog id="album-dialog" class="album-dialog">
+    <div class="dialog-wrap">
+      <button class="dialog-close" id="dialog-close" aria-label="Close album details">×</button>
+      <div id="dialog-content"></div>
+    </div>
+  </dialog>
+</body>
+</html>

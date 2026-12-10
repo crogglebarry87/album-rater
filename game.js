@@ -3,21 +3,30 @@ const ARTIST_STORAGE_KEY = 'side-a-artists-v1';
 const SHELF_ROWS_KEY = 'side-a-shelf-rows-v1';
 const THEME_KEY = 'side-a-theme-v1';
 const ACCENT_KEY = 'side-a-accent-v1';
+const STATIC_ACCENT_KEY = 'side-a-static-accent-v1';
 const DYNAMIC_THEME_KEY = 'side-a-dynamic-theme-v1';
+const LAST_ARTWORK_KEY = 'side-a-last-hovered-artwork-v1';
 const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
 const ACCENT_THEMES = ['forest', 'ocean', 'berry', 'amber'];
 const artworkColorCache = new Map();
 let dynamicThemeEnabled = false;
 let dynamicThemeBase = null;
-let hoveredRelease = null;
+let lastHoveredArtworkUrl = loadLastArtworkUrl();
 let dynamicThemeRequestId = 0;
+function loadLastArtworkUrl() {
+  try { return localStorage.getItem(LAST_ARTWORK_KEY); }
+  catch { return null; }
+}
 function loadArtistRatingMode() {
   try { return localStorage.getItem(ARTIST_RATING_KEY) === 'releases' ? 'releases' : 'songs'; }
   catch { return 'songs'; }
 }
-function loadDynamicTheme() {
-  try { return localStorage.getItem(DYNAMIC_THEME_KEY) === 'true'; }
-  catch { return false; }
+function loadColorTheme() {
+  try {
+    const storedTheme = localStorage.getItem(ACCENT_KEY);
+    if (storedTheme === 'dynamic' || localStorage.getItem(DYNAMIC_THEME_KEY) === 'true') return 'dynamic';
+    return ACCENT_THEMES.includes(storedTheme) ? storedTheme : 'forest';
+  } catch { return 'forest'; }
 }
 const DELETE_ACCOUNT_CONFIRMATION = 'i want to delete my account';
 const COLLECTION_TABLE = 'side_a_collections';
@@ -550,25 +559,29 @@ function applyTheme(theme, persist = true) {
   if (persist) {
     try { localStorage.setItem(THEME_KEY, normalized); } catch { /* The page still changes theme if storage is unavailable. */ }
   }
-  if (hoveredRelease && dynamicThemeEnabled) {
-    clearReleaseBackground();
-    applyReleaseBackground(hoveredRelease);
-  }
+  refreshDynamicTheme();
 }
 
-function applyAccentTheme(accent, persist = true) {
-  const normalized = ACCENT_THEMES.includes(accent) ? accent : 'forest';
-  document.documentElement.dataset.accent = normalized;
+function applyAccentTheme(theme, persist = true) {
+  const normalized = ACCENT_THEMES.includes(theme) || theme === 'dynamic' ? theme : 'forest';
+  dynamicThemeEnabled = normalized === 'dynamic';
+  if (!dynamicThemeEnabled) document.documentElement.dataset.accent = normalized;
   document.querySelectorAll('[data-accent-choice]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.accentChoice === normalized));
   });
   if (persist) {
-    try { localStorage.setItem(ACCENT_KEY, normalized); } catch { /* The page still changes theme if storage is unavailable. */ }
+    try {
+      localStorage.setItem(ACCENT_KEY, normalized);
+      if (dynamicThemeEnabled) {
+        const currentAccent = document.documentElement.dataset.accent;
+        localStorage.setItem(STATIC_ACCENT_KEY, ACCENT_THEMES.includes(currentAccent) ? currentAccent : 'forest');
+      } else {
+        localStorage.setItem(STATIC_ACCENT_KEY, normalized);
+      }
+      localStorage.removeItem(DYNAMIC_THEME_KEY);
+    } catch { /* The page still changes theme if storage is unavailable. */ }
   }
-  if (hoveredRelease && dynamicThemeEnabled) {
-    clearReleaseBackground();
-    applyReleaseBackground(hoveredRelease);
-  }
+  refreshDynamicTheme();
 }
 
 function parseCssRgb(value) {
@@ -583,6 +596,14 @@ function blendRgb(base, tint, amount) {
   const b = parseCssRgb(tint);
   if (!a || !b) return base;
   return `rgb(${a.map((value, index) => Math.round(value * (1 - amount) + b[index] * amount)).join(' ')})`;
+}
+
+function blendArtworkColor(base, tint, amount) {
+  const blended = parseCssRgb(blendRgb(base, tint, amount));
+  if (!blended) return base;
+  const isDark = document.documentElement.dataset.theme === 'dark';
+  const bounded = blended.map(channel => isDark ? Math.min(channel, 76) : Math.max(channel, 190));
+  return `rgb(${bounded.join(' ')})`;
 }
 
 function getArtworkColor(url) {
@@ -625,7 +646,7 @@ function clearReleaseBackground() {
 async function applyReleaseBackground(release) {
   if (!dynamicThemeEnabled || !release) return;
   const requestId = ++dynamicThemeRequestId;
-  const artworkUrl = release.querySelector('img')?.currentSrc || release.querySelector('img')?.src;
+  const artworkUrl = typeof release === 'string' ? release : release.querySelector('img')?.currentSrc || release.querySelector('img')?.src;
   if (!artworkUrl) return;
   if (!dynamicThemeBase) {
     const styles = getComputedStyle(document.documentElement);
@@ -633,26 +654,17 @@ async function applyReleaseBackground(release) {
       .map(property => [property, styles.getPropertyValue(property).trim() || styles.getPropertyValue('--paper').trim()]));
   }
   const color = await getArtworkColor(artworkUrl);
-  if (!color || !dynamicThemeEnabled || requestId !== dynamicThemeRequestId || hoveredRelease !== release) return;
-  const weights = {'--paper': 0.28, '--surface-sidebar': 0.24, '--surface-raised': 0.16, '--surface-input': 0.1, '--surface-hover': 0.2};
+  if (!color || !dynamicThemeEnabled || requestId !== dynamicThemeRequestId || lastHoveredArtworkUrl !== artworkUrl) return;
+  const weights = {'--paper': 0.2, '--surface-sidebar': 0.18, '--surface-raised': 0.15, '--surface-input': 0.12, '--surface-hover': 0.17};
   for (const [property, amount] of Object.entries(weights)) {
-    document.documentElement.style.setProperty(property, blendRgb(dynamicThemeBase[property], color, amount));
+    document.documentElement.style.setProperty(property, blendArtworkColor(dynamicThemeBase[property], color, amount));
   }
   $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
 }
 
-function applyDynamicTheme(enabled, persist = true) {
-  dynamicThemeEnabled = Boolean(enabled);
-  $('#dynamic-theme-toggle').checked = dynamicThemeEnabled;
-  if (dynamicThemeEnabled) document.documentElement.dataset.dynamicTheme = 'true';
-  else {
-    delete document.documentElement.dataset.dynamicTheme;
-    hoveredRelease = null;
-    clearReleaseBackground();
-  }
-  if (persist) {
-    try { localStorage.setItem(DYNAMIC_THEME_KEY, String(dynamicThemeEnabled)); } catch { /* Keep the setting for this page view. */ }
-  }
+function refreshDynamicTheme() {
+  clearReleaseBackground();
+  if (dynamicThemeEnabled && lastHoveredArtworkUrl) applyReleaseBackground(lastHoveredArtworkUrl);
 }
 
 function applyArtistRatingMode(mode, persist = true) {
@@ -1971,7 +1983,6 @@ $('#settings-toggle').addEventListener('click', () => {
   setSettingsOpen($('#settings-panel').hidden);
 });
 $('#settings-close').addEventListener('click', () => setSettingsOpen(false, true));
-$('#dynamic-theme-toggle').addEventListener('change', event => applyDynamicTheme(event.target.checked));
 $('#settings-panel').addEventListener('click', event => {
   const modeButton = event.target.closest('[data-theme-mode]');
   if (modeButton) applyTheme(modeButton.dataset.themeMode);
@@ -1981,24 +1992,12 @@ $('#settings-panel').addEventListener('click', event => {
   if (artistRatingButton) applyArtistRatingMode(artistRatingButton.dataset.artistRatingMode);
 });
 document.addEventListener('pointerover', event => {
-  if (!dynamicThemeEnabled) return;
   const release = event.target.closest('.album-card, .search-result, .search-suggestion');
-  if (!release || !release.querySelector('img') || release === hoveredRelease) return;
-  hoveredRelease = release;
-  applyReleaseBackground(release);
-});
-document.addEventListener('pointerout', event => {
-  if (!dynamicThemeEnabled) return;
-  const release = event.target.closest('.album-card, .search-result, .search-suggestion');
-  if (!release || release !== hoveredRelease) return;
-  const nextRelease = event.relatedTarget instanceof Element ? event.relatedTarget.closest('.album-card, .search-result, .search-suggestion') : null;
-  if (nextRelease) {
-    hoveredRelease = nextRelease;
-    if (nextRelease !== release) applyReleaseBackground(nextRelease);
-  } else {
-    hoveredRelease = null;
-    clearReleaseBackground();
-  }
+  const artworkUrl = release?.querySelector('img')?.currentSrc || release?.querySelector('img')?.src;
+  if (!artworkUrl || artworkUrl === lastHoveredArtworkUrl) return;
+  lastHoveredArtworkUrl = artworkUrl;
+  try { localStorage.setItem(LAST_ARTWORK_KEY, artworkUrl); } catch { /* Dynamic theme still works for this page view. */ }
+  if (dynamicThemeEnabled) applyReleaseBackground(artworkUrl);
 });
 document.addEventListener('pointerdown', event => {
   if (!$('#settings-panel').hidden && !$('.settings-wrap').contains(event.target)) setSettingsOpen(false);
@@ -2017,8 +2016,7 @@ document.querySelector('.page-nav').addEventListener('click', event => {
 
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
 applyTheme(document.documentElement.dataset.theme || 'dark', false);
-applyAccentTheme(document.documentElement.dataset.accent || 'forest', false);
-applyDynamicTheme(loadDynamicTheme(), false);
+applyAccentTheme(loadColorTheme(), false);
 applyArtistRatingMode(artistRatingMode, false);
 renderLibrary();
 initializeAuth();

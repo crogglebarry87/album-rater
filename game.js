@@ -412,11 +412,13 @@ function removeRecord(id) {
 
 $('#search-form').addEventListener('submit', onSearch);
 $('#search-input').addEventListener('input', scheduleSearch);
-document.addEventListener('click', event => {
+function closeRatingMenusOutside(event) {
   document.querySelectorAll('.rating-menu[open]').forEach(menu => {
     if (!menu.contains(event.target)) menu.open = false;
   });
-});
+}
+document.addEventListener('pointerdown', closeRatingMenusOutside, true);
+document.addEventListener('click', closeRatingMenusOutside, true);
 $('#search-results').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
   if (button) addAlbum(button.dataset.add);

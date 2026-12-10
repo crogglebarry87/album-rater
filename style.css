@@ -558,7 +558,7 @@ html[data-theme="dark"] .remove-button.add-record-button{color:var(--green)}
 .matchup-intro{margin:0;color:var(--muted);font-size:12px;line-height:1.5}
 .song-matchup{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:18px;margin:30px 0 18px}
 .matchup-song-card{position:relative;min-width:0;padding:15px;border:1px solid var(--line);border-radius:6px;background:var(--white);box-shadow:0 8px 24px #090b080d}
-.matchup-song-art{height:190px;display:grid;place-items:center;overflow:hidden;border-radius:4px;background:var(--surface-art);color:var(--green-dark);font:italic 46px var(--serif)}
+.matchup-song-art{width:190px;height:190px;justify-self:center;display:grid;place-items:center;overflow:hidden;border-radius:4px;background:var(--surface-art);color:var(--green-dark);font:italic 46px var(--serif)}
 .matchup-song-art img{width:100%;height:100%;object-fit:cover}
 .matchup-song-rating{margin-top:14px;color:var(--green-dark);font:500 16px var(--mono)}
 .matchup-song-rating small{color:var(--muted);font-size:9px}
@@ -572,7 +572,7 @@ html[data-theme="dark"] .remove-button.add-record-button{color:var(--green)}
 .matchup-empty{grid-column:1/-1;padding:45px 20px;border:1px dashed var(--line);border-radius:5px;color:var(--muted);font:12px var(--sans);text-align:center}
 .matchup-new-button{display:block;margin:0 auto;padding:8px 13px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);font:10px var(--sans);cursor:pointer}
 .matchup-new-button:hover{border-color:var(--green);color:var(--green-dark)}
-@media(max-width:720px){.song-matchup{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px}.matchup-song-card{padding:10px}.matchup-song-art{height:130px}.matchup-song-title-row h2{font-size:15px}.matchup-choice-button{flex-wrap:wrap;font-size:9px}}
+@media(max-width:720px){.song-matchup{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px}.matchup-song-card{padding:10px}.matchup-song-art{width:130px;height:130px;max-width:100%}.matchup-song-title-row h2{font-size:15px}.matchup-choice-button{flex-wrap:wrap;font-size:9px}}
 @media(max-width:480px){.song-matchup{grid-template-columns:1fr;gap:12px;margin-top:22px}.matchup-versus{text-align:center}.matchup-song-card{display:grid;grid-template-columns:90px minmax(0,1fr);column-gap:12px;padding:10px}.matchup-song-art{grid-row:1/5;width:90px;height:90px}.matchup-song-rating{margin-top:1px;font-size:13px}.matchup-song-title-row{margin:3px 0}.matchup-song-title-row h2{font-size:15px}.matchup-song-card p{min-height:auto;font-size:9px}.matchup-choice-button{grid-column:1/-1;margin-top:10px}}
 .detail-actions{flex-wrap:wrap;gap:10px}
 .share-release-button{padding:7px 10px;border:1px solid var(--line);border-radius:4px;background:var(--surface-raised);color:var(--ink);font:10px var(--sans);cursor:pointer}

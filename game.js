@@ -99,6 +99,7 @@ let currentSharedRelease = false;
 let currentEditionId = null;
 let editionLookupRequestId = 0;
 let reorderMode = false;
+let trackPointerDrag = null;
 let currentArtist = null;
 let artistReturnPage = 'discover';
 let searchMatches = [];
@@ -2141,6 +2142,7 @@ function renderDetail(id) {
   currentRecordId = record.id;
   const edition = activeReleaseEdition(record);
   $('#dialog-content').innerHTML = detailMarkup({...record, ...edition, tracks: edition.tracks || []});
+  $('#dialog-content').querySelectorAll('.track-drag-handle').forEach(handle => handle.removeAttribute('draggable'));
   const detailActions = $('.detail-actions', $('#dialog-content'));
   if (currentSharedRelease && String(currentPreviewRecord?.id) === String(id)) {
     detailActions.querySelector('span').textContent = 'SHARED RATINGS SNAPSHOT · READ ONLY';
@@ -2601,34 +2603,40 @@ $('#dialog-content').addEventListener('click', event => {
   const shelfToggle = event.target.closest('[data-shelf-toggle]');
   if (shelfToggle) toggleRecordShelf(shelfToggle.dataset.shelfToggle);
 });
-$('#dialog-content').addEventListener('dragstart', event => {
-  const handle = event.target.closest('.track-drag-handle[draggable="true"]');
-  if (!handle) return;
-  const row = handle.closest('[data-track-row-id]');
-  event.dataTransfer.effectAllowed = 'move';
-  event.dataTransfer.setData('text/plain', row.dataset.trackRowId);
-  row.classList.add('is-dragging');
-});
-$('#dialog-content').addEventListener('dragover', event => {
-  const targetRow = event.target.closest('[data-track-row-id]');
-  const draggingRow = $('#dialog-content .track-row.is-dragging');
-  if (!targetRow || !draggingRow || targetRow === draggingRow) return;
+$('#dialog-content').addEventListener('pointerdown', event => {
+  const handle = event.target.closest('.track-drag-handle');
+  const list = handle?.closest('.track-list.is-reordering');
+  const row = handle?.closest('[data-track-row-id]');
+  if (!handle || handle.tabIndex < 0 || !list || !row) return;
   event.preventDefault();
-  event.dataTransfer.dropEffect = 'move';
+  trackPointerDrag = {pointerId: event.pointerId, handle, list, row, startX: event.clientX, startY: event.clientY, active: false};
+});
+document.addEventListener('pointermove', event => {
+  if (!trackPointerDrag || trackPointerDrag.pointerId !== event.pointerId) return;
+  const drag = trackPointerDrag;
+  if (!drag.active && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 5) return;
+  event.preventDefault();
+  drag.active = true;
+  drag.row.classList.add('is-dragging');
+  const targetRow = document.elementFromPoint(event.clientX, event.clientY)?.closest('.track-list.is-reordering [data-track-row-id]');
+  if (!targetRow || targetRow === drag.row || targetRow.parentElement !== drag.list) return;
   const bounds = targetRow.getBoundingClientRect();
-  const placeAfter = event.clientY > bounds.top + bounds.height / 2;
-  targetRow.parentElement.insertBefore(draggingRow, placeAfter ? targetRow.nextElementSibling : targetRow);
-});
-$('#dialog-content').addEventListener('drop', event => {
-  const trackList = event.target.closest('.track-list.is-reordering');
-  if (!trackList) return;
-  event.preventDefault();
-  const trackIds = [...trackList.querySelectorAll('[data-track-row-id]')].map(row => row.dataset.trackRowId);
-  saveTrackOrder(trackIds);
-});
-$('#dialog-content').addEventListener('dragend', event => {
-  if (event.dataTransfer?.dropEffect !== 'move' && currentRecordId) renderDetail(currentRecordId);
-});
+  drag.list.insertBefore(drag.row, event.clientY > bounds.top + bounds.height / 2 ? targetRow.nextElementSibling : targetRow);
+}, {passive: false});
+function finishTrackPointerDrag(event, cancelled = false) {
+  if (!trackPointerDrag || trackPointerDrag.pointerId !== event.pointerId) return;
+  const drag = trackPointerDrag;
+  trackPointerDrag = null;
+  drag.row.classList.remove('is-dragging');
+  if (cancelled) {
+    if (drag.active && currentRecordId) renderDetail(currentRecordId);
+    return;
+  }
+  if (!drag.active) return;
+  saveTrackOrder([...drag.list.querySelectorAll('[data-track-row-id]')].map(row => row.dataset.trackRowId));
+}
+document.addEventListener('pointerup', event => finishTrackPointerDrag(event));
+document.addEventListener('pointercancel', event => finishTrackPointerDrag(event, true));
 $('#dialog-content').addEventListener('change', event => {
   const input = event.target.closest('[data-rating-input]');
   if (!input) return;

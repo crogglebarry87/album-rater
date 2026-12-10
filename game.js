@@ -3,6 +3,7 @@ const ARTIST_STORAGE_KEY = 'side-a-artists-v1';
 const THEME_KEY = 'side-a-theme-v1';
 const ACCENT_KEY = 'side-a-accent-v1';
 const ACCENT_THEMES = ['forest', 'ocean', 'berry', 'amber'];
+const DELETE_ACCOUNT_CONFIRMATION = 'i want to delete my account';
 const COLLECTION_TABLE = 'side_a_collections';
 const API = 'https://itunes.apple.com';
 let records = loadRecords();
@@ -286,11 +287,27 @@ async function changePassword(event) {
   }
 }
 
+function openDeleteAccountConfirmation() {
+  $('#delete-account-button').hidden = true;
+  $('#delete-account-confirmation').hidden = false;
+  $('#delete-account-confirmation-input').value = '';
+  $('#delete-account-confirm').disabled = true;
+  accountMessage('#delete-account-message', '');
+  $('#delete-account-confirmation-input').focus();
+}
+
+function cancelDeleteAccountConfirmation() {
+  $('#delete-account-confirmation').hidden = true;
+  $('#delete-account-button').hidden = false;
+  $('#delete-account-confirmation-input').value = '';
+  $('#delete-account-confirm').disabled = true;
+  accountMessage('#delete-account-message', '');
+}
+
 async function deleteAccount() {
   if (!supabaseClient || !currentUser) return;
-  const confirmed = window.confirm('Permanently delete your account and all cloud-saved records and artists? This cannot be undone.');
-  if (!confirmed) return;
-  const button = $('#delete-account-button');
+  if ($('#delete-account-confirmation-input').value.trim() !== DELETE_ACCOUNT_CONFIRMATION) return;
+  const button = $('#delete-account-confirm');
   button.disabled = true;
   button.textContent = 'Deleting account…';
   accountMessage('#delete-account-message', '');
@@ -314,8 +331,8 @@ async function deleteAccount() {
   } catch (error) {
     accountMessage('#delete-account-message', error.message || 'Could not delete your account.', 'error');
   } finally {
-    button.disabled = false;
-    button.textContent = 'Delete account';
+    button.disabled = $('#delete-account-confirmation-input').value.trim() !== DELETE_ACCOUNT_CONFIRMATION;
+    button.textContent = 'Confirm deletion';
   }
 }
 
@@ -933,7 +950,12 @@ $('#auth-dialog').addEventListener('click', event => {
 });
 $('#auth-form').addEventListener('submit', submitAuth);
 $('#password-change-form').addEventListener('submit', changePassword);
-$('#delete-account-button').addEventListener('click', deleteAccount);
+$('#delete-account-button').addEventListener('click', openDeleteAccountConfirmation);
+$('#delete-account-cancel').addEventListener('click', cancelDeleteAccountConfirmation);
+$('#delete-account-confirmation-input').addEventListener('input', event => {
+  $('#delete-account-confirm').disabled = event.target.value.trim() !== DELETE_ACCOUNT_CONFIRMATION;
+});
+$('#delete-account-confirm').addEventListener('click', deleteAccount);
 bindPasswordToggle('auth-password', 'password-toggle', 'password');
 bindPasswordToggle('current-password', 'current-password-toggle', 'current password');
 bindPasswordToggle('new-password', 'new-password-toggle', 'new password');
@@ -941,6 +963,7 @@ bindPasswordToggle('confirm-new-password', 'confirm-new-password-toggle', 'confi
 $('#auth-dialog').addEventListener('close', () => {
   resetPasswordVisibility();
   $('#password-change-form').reset();
+  cancelDeleteAccountConfirmation();
   accountMessage('#password-change-message', '');
   accountMessage('#delete-account-message', '');
 });

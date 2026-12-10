@@ -131,6 +131,11 @@
           <p>This permanently deletes your account and its cloud-saved records and artists.</p>
           <div class="auth-message" id="delete-account-message" aria-live="polite"></div>
           <button class="account-delete-button" id="delete-account-button" type="button">Delete account</button>
+          <div class="delete-account-confirmation" id="delete-account-confirmation" hidden>
+            <p>To continue, type <code>i want to delete my account</code> below.</p>
+            <label class="auth-field" for="delete-account-confirmation-input">Confirmation phrase<input id="delete-account-confirmation-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <div class="delete-account-actions"><button class="delete-account-cancel" id="delete-account-cancel" type="button">Cancel</button><button class="account-delete-button" id="delete-account-confirm" type="button" disabled>Confirm deletion</button></div>
+          </div>
         </section>
         <button class="auth-signout" id="auth-signout" type="button">Sign out</button>
       </div>

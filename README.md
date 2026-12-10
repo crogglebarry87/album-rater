@@ -15,7 +15,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - Filter the shelf by all records, rated records, or records still in progress. Record rows can be sorted by date added, title, artist, average score, or Custom order; artist rows by recently saved, name, rating, or Custom order. In Custom order, drag items or focus one and press the left/right arrows to rearrange it.
 - When signed in, shelf layout, filters, row order, sort choices, and custom item order sync to the account; otherwise they stay in this browser.
 - Use the Record shelf and Find music pages in the sidebar. Artist profiles return to the shelf or Find Music page they came from.
-- Choose dark or light appearance and a Forest, Ocean, Berry, Amber, or Dynamic color theme in Settings. Dynamic keeps the colors of the last album, EP, or single you hovered over, even after moving away, while preserving the selected light or dark appearance.
+- Choose dark or light appearance and a Forest, Ocean, Berry, Amber, or Dynamic color theme in Settings. Dynamic more strongly tints the page from the last album, EP, or single you hovered over, even after moving away, while preserving the selected light or dark appearance.
 - Create an account to sync records, artists, ratings, and shelf rows across devices. Change your password or delete your account in account settings; request a reset link from the sign-in screen.
 - Without an account, the shelf stays in browser storage. If the cloud shelf cannot be loaded, use Retry in account settings to try again.
 

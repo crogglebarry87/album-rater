@@ -660,7 +660,7 @@ async function applyReleaseBackground(release) {
   }
   const color = await getArtworkColor(artworkUrl);
   if (!color || !dynamicThemeEnabled || requestId !== dynamicThemeRequestId || lastHoveredArtworkUrl !== artworkUrl) return;
-  const weights = {'--paper': 0.2, '--surface-sidebar': 0.18, '--surface-raised': 0.15, '--surface-input': 0.12, '--surface-hover': 0.17};
+  const weights = {'--paper': 0.5, '--surface-sidebar': 0.42, '--surface-raised': 0.38, '--surface-input': 0.32, '--surface-hover': 0.44};
   for (const [property, amount] of Object.entries(weights)) {
     document.documentElement.style.setProperty(property, blendArtworkColor(dynamicThemeBase[property], color, amount));
   }

@@ -342,6 +342,12 @@ html[data-theme="dark"] .track-num-original{color:#70796c}
 .delete-account-actions button{flex:1}
 .delete-account-cancel{height:36px;border:1px solid var(--line);border-radius:3px;background:var(--white);color:var(--ink);font:600 10px var(--sans);cursor:pointer}
 .delete-account-cancel:hover{border-color:var(--green);color:var(--green-dark)}
+.track-row{grid-template-columns:27px minmax(0,1fr) 30px 165px}
+.track-play-link{width:27px;height:27px;display:grid;place-items:center;border:1px solid var(--line);border-radius:3px;background:var(--white);color:var(--green-dark);font-size:10px;text-decoration:none}
+.track-play-link:hover,.track-play-link:focus-visible{border-color:var(--green);background:var(--surface-hover);outline:0}
+.track-list.is-reordering .track-row{grid-template-columns:38px 27px minmax(0,1fr) 30px 165px}
+@media(max-width:720px){.track-row{grid-template-columns:22px minmax(0,1fr) 27px 146px}.track-list.is-reordering .track-row{grid-template-columns:34px 22px minmax(0,1fr) 27px 125px}}
+@media(max-width:390px){.track-row{grid-template-columns:18px minmax(0,1fr) 25px 118px}.track-list.is-reordering .track-row{grid-template-columns:29px 18px minmax(0,1fr) 25px 112px}.track-play-link{width:24px;height:25px}}
 .delete-account-actions .account-delete-button:disabled{opacity:.45;cursor:not-allowed}
 html[data-accent="forest"][data-theme="light"]{--paper:#f5f2eb;--white:#fbfaf7;--line:#deddd4;--surface-sidebar:#ece9df;--surface-raised:#eeece4;--surface-input:#fbfaf7;--surface-hover:#e8ebe2;--surface-art:#e5e2d8}
 html[data-accent="forest"][data-theme="dark"]{--paper:#141713;--white:#1d211b;--line:#33382f;--surface-sidebar:#1a1e18;--surface-raised:#1d221c;--surface-input:#1b201a;--surface-hover:#252a23;--surface-art:#242a22}

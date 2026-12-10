@@ -185,8 +185,8 @@ function trackPlaybackLink(record, track) {
   const appleSearchUrl = `https://music.apple.com/us/search?term=${encodeURIComponent(query)}`;
   const url = playbackProvider === 'spotify'
     ? trackParts.provider === 'spotify'
-      ? `https://open.spotify.com/track/${encodeURIComponent(trackParts.id)}`
-      : `https://open.spotify.com/search/${encodeURIComponent(query)}`
+      ? `spotify:track:${encodeURIComponent(trackParts.id)}`
+      : `spotify:search:${encodeURIComponent(query).replace(/%20/g, '+')}`
     : trackParts.provider === 'spotify' || albumParts.provider === 'spotify'
       ? appleSearchUrl
       : `https://music.apple.com/us/album/${encodeURIComponent(albumParts.id)}?i=${encodeURIComponent(trackParts.id)}`;

@@ -47,6 +47,22 @@ create table if not exists public.side_a_profiles (
 create unique index if not exists side_a_profiles_username_lower_key
   on public.side_a_profiles (lower(username));
 
+create or replace function public.side_a_email_for_username(requested_username text)
+returns text
+language sql
+security definer
+set search_path = public, auth
+as $$
+  select users.email
+  from public.side_a_profiles as profiles
+  join auth.users as users on users.id = profiles.user_id
+  where lower(profiles.username) = lower(trim(requested_username))
+  limit 1;
+$$;
+
+revoke all on function public.side_a_email_for_username(text) from public;
+grant execute on function public.side_a_email_for_username(text) to anon, authenticated;
+
 alter table public.side_a_profiles enable row level security;
 revoke all on table public.side_a_profiles from anon, authenticated;
 

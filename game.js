@@ -352,6 +352,10 @@ function updateAuthUI() {
   $('#password-reset-button').hidden = authMode !== 'signin';
   $('#signup-username-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
   $('#signup-username').required = authMode === 'signup' && !signedIn && !passwordRecoveryMode;
+  $('#auth-email').type = authMode === 'signup' ? 'email' : 'text';
+  $('#auth-email').autocomplete = authMode === 'signup' ? 'email' : 'username';
+  $('#auth-identifier-label').childNodes[0].textContent = authMode === 'signup' ? 'Email' : 'Username or email';
+  $('#auth-email').placeholder = authMode === 'signup' ? 'you@example.com' : 'Username or email';
   $('#account-button').textContent = signedIn ? 'My account' : 'Sign in';
   if (passwordRecoveryMode) {
     $('#auth-title').textContent = 'Reset your password';
@@ -496,7 +500,7 @@ function initializeAuth() {
 async function submitAuth(event) {
   event.preventDefault();
   if (!supabaseClient) return;
-  const email = $('#auth-email').value.trim();
+  const identifier = $('#auth-email').value.trim();
   const password = $('#auth-password').value;
   const username = $('#signup-username').value.trim().toLowerCase();
   const submit = $('#auth-submit');
@@ -510,7 +514,7 @@ async function submitAuth(event) {
   authMessage('');
   try {
     if (authMode === 'signup') {
-      const {data, error} = await supabaseClient.auth.signUp({email, password, options: {emailRedirectTo: window.location.origin, data: {username}}});
+      const {data, error} = await supabaseClient.auth.signUp({email: identifier, password, options: {emailRedirectTo: window.location.origin, data: {username}}});
       if (error) throw error;
       if (data.session) {
         $('#auth-dialog').close();
@@ -518,6 +522,13 @@ async function submitAuth(event) {
         authMessage('Check your email for a confirmation link, then come back to sign in.', 'success');
       }
     } else {
+      let email = identifier;
+      if (!identifier.includes('@')) {
+        const {data: resolvedEmail, error: lookupError} = await supabaseClient.rpc('side_a_email_for_username', {requested_username: identifier});
+        if (lookupError) throw lookupError;
+        if (!resolvedEmail) throw new Error('No account was found for that username.');
+        email = resolvedEmail;
+      }
       const {error} = await supabaseClient.auth.signInWithPassword({email, password});
       if (error) throw error;
       $('#auth-dialog').close();
@@ -593,8 +604,8 @@ async function saveCatalogProvider(event) {
 
 async function sendPasswordReset() {
   if (!supabaseClient) return;
-  const email = $('#auth-email').value.trim();
-  if (!$('#auth-email').checkValidity()) {
+  const identifier = $('#auth-email').value.trim();
+  if (!identifier) {
     $('#auth-email').reportValidity();
     return;
   }
@@ -603,6 +614,13 @@ async function sendPasswordReset() {
   button.textContent = 'Sending…';
   authMessage('');
   try {
+    let email = identifier;
+    if (!identifier.includes('@')) {
+      const {data: resolvedEmail, error: lookupError} = await supabaseClient.rpc('side_a_email_for_username', {requested_username: identifier});
+      if (lookupError) throw lookupError;
+      if (!resolvedEmail) throw new Error('No account was found for that username.');
+      email = resolvedEmail;
+    }
     const {error} = await supabaseClient.auth.resetPasswordForEmail(email, {redirectTo: window.location.origin});
     if (error) throw error;
     authMessage('If an account exists for that email, a password reset link is on its way.', 'success');

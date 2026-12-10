@@ -62,18 +62,18 @@ const catalogTokenCache = new Map();
 const communityRatingCache = new Map();
 const communityRatingRequests = new Map();
 const SHELF_ROW_TYPES = {
-  all: {title: 'All music', empty: 'Your saved records will appear here.'},
+  all: {title: 'Releases', empty: 'Your saved records will appear here.'},
   songs: {title: 'Songs', empty: 'No songs match this row yet.'},
   artists: {title: 'Artists', empty: 'Save artists from search to see them here.'},
   custom: {title: 'Custom mix', empty: 'Choose items to show in this row.'}
 };
 
 function normalizeShelfRows(parsed) {
-  if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', title: 'All music', sortBy: 'recent', filters: {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []}}, {id: 'saved-artists', type: 'artists', title: 'Artists', sortBy: 'recent', filters: {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []}}];
+  if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', title: 'Releases', sortBy: 'recent', filters: {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []}}, {id: 'saved-artists', type: 'artists', title: 'Artists', sortBy: 'recent', filters: {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []}}];
   const removedCategoryRows = parsed.some(row => row && ['albums', 'eps', 'singles'].includes(row.type));
   const rows = parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string').map(row => ({
     ...row,
-    title: typeof row.title === 'string' && row.title.trim() ? row.title.trim().slice(0, 60) : SHELF_ROW_TYPES[row.type].title,
+    title: row.type === 'all' && (typeof row.title !== 'string' || !row.title.trim() || row.title.trim().toLocaleLowerCase() === 'all music') ? 'Releases' : typeof row.title === 'string' && row.title.trim() ? row.title.trim().slice(0, 60) : SHELF_ROW_TYPES[row.type].title,
     sortBy: (row.type === 'artists' ? ['recent', 'title', 'rating', 'custom'] : ['recent', 'title', 'artist', 'rating', 'custom']).includes(row.sortBy) ? row.sortBy : 'recent',
     customOrder: Array.isArray(row.customOrder) ? row.customOrder.map(String) : [],
     filters: {
@@ -84,7 +84,7 @@ function normalizeShelfRows(parsed) {
       itemRefs: Array.isArray(row.filters?.itemRefs) ? row.filters.itemRefs.map(String) : []
     }
   }));
-  if (removedCategoryRows && !rows.some(row => row.type === 'all')) rows.unshift({id: 'all-music', type: 'all', title: 'All music', sortBy: 'recent', filters: {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []}});
+  if (removedCategoryRows && !rows.some(row => row.type === 'all')) rows.unshift({id: 'all-music', type: 'all', title: 'Releases', sortBy: 'recent', filters: {artistKeys: [], releaseIds: [], releaseTypes: [], trackIds: [], itemRefs: []}});
   return rows;
 }
 
@@ -2299,21 +2299,32 @@ function setPage(page) {
 function ratedShelfSongs() {
   return uniqueTrackEntries(records)
     .filter(({track}) => Number.isFinite(Number(track.rating)) && Number(track.rating) >= 1 && Number(track.rating) <= 10)
-    .map(({record, track, key}) => ({key, recordId: String(record.id), trackId: String(track.id), name: track.name, artist: track.artist || record.artist, release: record.title, artwork: record.artwork, rating: Number(track.rating)}));
+    .map(({record, track, key}) => ({key, recordId: String(record.id), trackId: String(track.id), name: track.name, artist: track.artist || record.artist, release: record.title, artwork: record.artwork, rating: Number(track.rating), matchupCount: Math.max(0, Math.floor(Number(track.matchupCount) || 0))}));
 }
 
-function matchupEloAdjustment(chosenRating, otherRating) {
-  const expectedWin = 1 / (1 + 10 ** ((otherRating - chosenRating) / 2));
-  return Math.max(0.01, Math.round(0.4 * (1 - expectedWin) * 100) / 100);
+function matchupConfidenceFactor(matchupCount) {
+  return Math.max(0.25, 1 / Math.sqrt(1 + Math.max(0, matchupCount) / 4));
 }
 
-function matchupChangeAmounts(songs, choice, amount) {
+function matchupRatingChanges(songs, choice) {
+  const winner = songs[choice];
+  const loser = songs[choice === 0 ? 1 : 0];
+  const expectedWinner = 1 / (1 + 10 ** ((loser.rating - winner.rating) / 2));
+  const expectedLoser = 1 - expectedWinner;
+  const roundChange = value => Math.max(0.01, Math.round(value * 100) / 100);
+  return {
+    increase: roundChange(0.4 * matchupConfidenceFactor(winner.matchupCount) * (1 - expectedWinner)),
+    decrease: roundChange(0.4 * matchupConfidenceFactor(loser.matchupCount) * expectedLoser)
+  };
+}
+
+function matchupChangeAmounts(songs, choice, changes) {
   const winner = songs[choice];
   const loser = songs[choice === 0 ? 1 : 0];
   const roundChange = value => Math.round(Math.max(0, value) * 100) / 100;
   return {
-    increase: roundChange(Math.min(amount, 10 - Number(winner.rating))),
-    decrease: roundChange(Math.min(amount, Number(loser.rating) - 1))
+    increase: roundChange(Math.min(changes.increase, 10 - Number(winner.rating))),
+    decrease: roundChange(Math.min(changes.decrease, Number(loser.rating) - 1))
   };
 }
 
@@ -2321,8 +2332,8 @@ function formatMatchupChange(value) {
   return value.toFixed(2).replace(/0$/, '').replace(/\.$/, '');
 }
 
-function matchupSongCard(song, choice, adjustment) {
-  const {increase, decrease} = matchupChangeAmounts(songMatchup.songs, choice, adjustment);
+function matchupSongCard(song, choice) {
+  const {increase, decrease} = matchupChangeAmounts(songMatchup.songs, choice, matchupRatingChanges(songMatchup.songs, choice));
   return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><h2>${escapeHTML(song.name)}</h2><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${formatMatchupChange(increase)} / −${formatMatchupChange(decrease)}</small></button></article>`;
 }
 
@@ -2333,7 +2344,7 @@ function renderSongMatchup(message = '') {
     return;
   }
   const [first, second] = songMatchup.songs;
-  container.innerHTML = `${matchupSongCard(first, 0, songMatchup.adjustments[0])}<div class="matchup-versus" aria-hidden="true">VS</div>${matchupSongCard(second, 1, songMatchup.adjustments[1])}`;
+  container.innerHTML = `${matchupSongCard(first, 0)}<div class="matchup-versus" aria-hidden="true">VS</div>${matchupSongCard(second, 1)}`;
 }
 
 function chooseSongMatchup() {
@@ -2347,23 +2358,25 @@ function chooseSongMatchup() {
   const second = songs.filter(song => song.key !== first.key)[Math.floor(Math.random() * (songs.length - 1))];
   const pair = [first, second];
   pair.sort((a, b) => a.key.localeCompare(b.key));
-  const adjustments = [matchupEloAdjustment(pair[0].rating, pair[1].rating), matchupEloAdjustment(pair[1].rating, pair[0].rating)];
-  songMatchup = {songs: pair, adjustments};
+  songMatchup = {songs: pair};
   renderSongMatchup();
 }
 
-function writeSavedTrackRating(song, rating) {
+function writeSavedTrackRating(song, rating, matchupCount) {
   const record = records.find(item => String(item.id) === song.recordId);
   if (!record) return false;
   const edition = releaseEditions(record).find(item => (item.tracks || []).some(track => String(track.id) === song.trackId));
   const track = edition?.tracks.find(item => String(item.id) === song.trackId);
   if (!track) return false;
   const key = trackMatchKey(track, record);
-  if (!key) { track.rating = rating; return true; }
+  if (!key) { track.rating = rating; track.matchupCount = matchupCount; return true; }
   for (const savedRecord of records) {
     for (const savedEdition of releaseEditions(savedRecord)) {
       for (const savedTrack of savedEdition.tracks || []) {
-        if (trackMatchKey(savedTrack, savedRecord) === key) savedTrack.rating = rating;
+        if (trackMatchKey(savedTrack, savedRecord) === key) {
+          savedTrack.rating = rating;
+          savedTrack.matchupCount = matchupCount;
+        }
       }
     }
   }
@@ -2375,11 +2388,11 @@ function applySongMatchupChoice(choice) {
   const winner = songMatchup.songs[choice];
   const loser = songMatchup.songs[choice === 0 ? 1 : 0];
   if (!winner || !loser) return;
-  const {increase, decrease} = matchupChangeAmounts(songMatchup.songs, choice, songMatchup.adjustments[choice]);
+  const {increase, decrease} = matchupChangeAmounts(songMatchup.songs, choice, matchupRatingChanges(songMatchup.songs, choice));
   const nudge = value => Math.max(1, Math.min(10, Math.round(value * 100) / 100));
   const winnerRating = nudge(winner.rating + increase);
   const loserRating = nudge(loser.rating - decrease);
-  if (writeSavedTrackRating(winner, winnerRating) && writeSavedTrackRating(loser, loserRating)) {
+  if (writeSavedTrackRating(winner, winnerRating, winner.matchupCount + 1) && writeSavedTrackRating(loser, loserRating, loser.matchupCount + 1)) {
     saveRecords();
     chooseSongMatchup();
   }

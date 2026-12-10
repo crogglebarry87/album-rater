@@ -122,6 +122,12 @@ let currentArtist = null;
 let artistReturnPage = 'discover';
 let searchMatches = [];
 let searchArtistMatches = [];
+let popularAlbums = [];
+let popularArtists = [];
+let popularProvider = '';
+let popularRequestId = 0;
+let popularLoaded = false;
+let discoverHasSearched = false;
 let searchSort = 'relevant';
 let searchTimer = null;
 let searchRequestId = 0;
@@ -307,6 +313,7 @@ function saveRecords() {
 function saveArtistList() {
   try { localStorage.setItem(activeArtistStorageKey, JSON.stringify(savedArtists)); } catch {}
   renderLibrary();
+  if (activePage === 'discover' && !discoverHasSearched && popularLoaded) renderPopularDiscover();
   if (currentUser) saveCloudRecords(currentUser.id, records, savedArtists);
 }
 
@@ -462,6 +469,7 @@ async function loadAccountShelf(user, forceReload = false) {
   $('#retry-cloud-shelf').hidden = true;
   renderLibrary();
   if (!data || !Array.isArray(data.shelf_rows) || songRatingsReconciled) void saveCloudRecords(user.id, records, savedArtists);
+  if (activePage === 'discover' && !discoverHasSearched) void loadPopularDiscover(true);
 }
 
 async function handleAuthSession(session) {
@@ -478,6 +486,7 @@ async function handleAuthSession(session) {
     if (syncAllSongRatings()) try { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); } catch {}
     updateAuthUI();
     renderLibrary();
+    if (activePage === 'discover' && !discoverHasSearched) void loadPopularDiscover(true);
     return;
   }
   await loadAccountShelf(user);
@@ -596,6 +605,10 @@ async function saveCatalogProvider(event) {
   const provider = normalizeCatalogProvider(event.target.value);
   catalogProvider = provider;
   catalogTokenCache.clear();
+  popularLoaded = false;
+  popularProvider = '';
+  popularRequestId++;
+  if (activePage === 'discover' && !discoverHasSearched) void loadPopularDiscover();
   try { localStorage.setItem(CATALOG_PROVIDER_KEY, provider); } catch {}
   const status = $('#catalog-provider-message');
   status.textContent = 'Saving catalog preference…';
@@ -1907,6 +1920,117 @@ async function searchArtists(query, provider = catalogProvider) {
   return (data.results || []).filter(item => item.artistId && item.artistName).map(item => ({...item, catalogProvider: 'itunes'}));
 }
 
+async function fetchPopularAlbumSeeds() {
+  const response = await fetch('https://rss.applemarketingtools.com/api/v2/us/music/most-played/12/albums.json');
+  if (!response.ok) throw new Error('Popular releases are unavailable right now.');
+  const feed = await response.json();
+  return feed.feed?.results || [];
+}
+
+function popularArtistId(seed) {
+  if (/^\d+$/.test(String(seed.artistId || ''))) return String(seed.artistId);
+  if (seed.artistId) {
+    try { return new URL(seed.artistId).pathname.match(/\/(\d+)\/?$/)?.[1] || ''; }
+    catch {}
+  }
+  try { return new URL(seed.artistUrl).pathname.match(/\/(\d+)\/?$/)?.[1] || ''; }
+  catch { return ''; }
+}
+
+function popularReleaseId(seed) {
+  if (/^\d+$/.test(String(seed.id || ''))) return String(seed.id);
+  try { return new URL(seed.url || seed.id).pathname.match(/\/(\d+)\/?$/)?.[1] || ''; }
+  catch { return ''; }
+}
+
+function popularArtistFromSeed(seed, provider = 'itunes') {
+  const artistId = popularArtistId(seed);
+  return artistId && seed.artistName ? {
+    artistId: catalogEntityId(provider, artistId), artistName: seed.artistName,
+    primaryGenreName: seed.genres?.[0]?.name || '', catalogProvider: provider
+  } : null;
+}
+
+async function getPopularCatalogItems(provider) {
+  if (provider === 'apple') {
+    const params = new URLSearchParams({types: 'albums', chart: 'most-played', limit: '12'});
+    const data = await requestMusicCatalog(provider, `https://api.music.apple.com/v1/catalog/us/charts?${params}`);
+    const chartAlbums = data.results?.albums?.[0]?.data || [];
+    const albums = chartAlbums.map(normalizeAppleAlbum).filter(album => album.collectionId && album.collectionName);
+    const artists = chartAlbums.map(item => {
+      const attributes = item.attributes || {};
+      return attributes.artistId && attributes.artistName ? {
+        artistId: catalogEntityId(provider, attributes.artistId), artistName: attributes.artistName,
+        primaryGenreName: attributes.genreNames?.[0] || '', catalogProvider: provider
+      } : null;
+    }).filter(Boolean);
+    return {albums, artists: artists.filter((artist, index) => artists.findIndex(item => item.artistId === artist.artistId) === index)};
+  }
+
+  const seeds = await fetchPopularAlbumSeeds();
+  if (provider === 'itunes') {
+    const albums = seeds.map(seed => ({
+      collectionId: popularReleaseId(seed), catalogProvider: provider, collectionName: seed.name || '', artistName: seed.artistName || '',
+      artistId: popularArtistId(seed) || null, artworkUrl100: seed.artworkUrl100 || '', releaseDate: seed.releaseDate || '',
+      trackCount: seed.trackCount || 0, collectionType: 'album'
+    })).filter(album => album.collectionId && album.collectionName);
+    const artists = seeds.map(seed => popularArtistFromSeed(seed, provider)).filter(Boolean);
+    return {albums, artists: artists.filter((artist, index) => artists.findIndex(item => item.artistId === artist.artistId) === index)};
+  }
+
+  await getCatalogToken(provider);
+  const artistSeeds = [...new Map(seeds.filter(seed => seed.artistName).map(seed => [normalizeArtistName(seed.artistName), seed])).values()].slice(0, 8);
+  const [albumResults, artistResults] = await Promise.all([
+    Promise.all(seeds.slice(0, 10).map(seed => searchAlbums(`${seed.name} ${seed.artistName}`, 5, provider).then(items => ({seed, items})).catch(() => ({seed, items: []})))),
+    Promise.all(artistSeeds.map(seed => searchArtists(seed.artistName, provider).then(items => ({seed, items})).catch(() => ({seed, items: []}))))
+  ]);
+  const albums = albumResults.map(({seed, items}) => {
+    const title = normalizeArtistName(seed.name);
+    const artist = normalizeArtistName(seed.artistName);
+    return items.find(item => normalizeArtistName(item.collectionName) === title && normalizeArtistName(item.artistName) === artist)
+      || items.find(item => normalizeArtistName(item.collectionName) === title)
+      || items[0]
+      || null;
+  }).filter(Boolean).filter((album, index, list) => list.findIndex(item => String(item.collectionId) === String(album.collectionId)) === index);
+  const artists = artistResults.map(({seed, items}) => items.find(item => normalizeArtistName(item.artistName) === normalizeArtistName(seed.artistName)) || items[0]).filter(Boolean);
+  return {albums, artists: artists.filter((artist, index) => artists.findIndex(item => item.artistId === artist.artistId) === index)};
+}
+
+function renderPopularDiscover() {
+  searchMatches = popularAlbums;
+  searchArtistMatches = popularArtists;
+  $('#popular-artists').innerHTML = popularArtists.map(artistResultMarkup).join('');
+  $('#popular-releases').innerHTML = popularAlbums.map(resultMarkup).join('');
+  $('#popular-section').hidden = false;
+  $('#popular-message').textContent = popularAlbums.length || popularArtists.length ? '' : 'No popular releases or artists are available right now.';
+}
+
+async function loadPopularDiscover(force = false) {
+  if (discoverHasSearched) return;
+  if (!force && popularLoaded && popularProvider === catalogProvider) {
+    renderPopularDiscover();
+    return;
+  }
+  const requestId = ++popularRequestId;
+  const provider = catalogProvider;
+  popularProvider = provider;
+  popularLoaded = false;
+  $('#popular-section').hidden = false;
+  $('#popular-message').textContent = 'Loading popular releases and artists…';
+  try {
+    const items = await getPopularCatalogItems(provider);
+    if (requestId !== popularRequestId || provider !== catalogProvider || discoverHasSearched) return;
+    popularAlbums = items.albums;
+    popularArtists = items.artists;
+    popularLoaded = true;
+    renderPopularDiscover();
+  } catch (error) {
+    if (requestId !== popularRequestId) return;
+    popularLoaded = true;
+    $('#popular-message').textContent = `${error.message} Try a search instead.`;
+  }
+}
+
 function suggestionMatchRank(text, query) {
   const normalizedText = normalizeArtistName(text);
   const normalizedQuery = normalizeArtistName(query);
@@ -1966,7 +2090,7 @@ function renderSuggestionOptions() {
 function setSearchSort(sort) {
   searchSort = sort === 'popular' ? 'popular' : 'relevant';
   document.querySelectorAll('.search-sort-select').forEach(select => { select.value = searchSort; syncSearchSelect(select); });
-  if (searchMatches.length || searchArtistMatches.length) renderSearchResults($('#search-input').value.trim());
+  if (discoverHasSearched && (searchMatches.length || searchArtistMatches.length)) renderSearchResults($('#search-input').value.trim());
   if (!$('#search-suggestions').hidden && liveSuggestions.length) renderSuggestionOptions();
 }
 
@@ -2161,8 +2285,14 @@ function onSearch(event) {
   clearTimeout(searchTimer);
   hideSearchSuggestions();
   const query = $('#search-input').value.trim();
+  if (!query) {
+    if (activePage !== 'discover') setPage('discover');
+    showMessage('Type an album or artist to get started.');
+    return;
+  }
+  discoverHasSearched = true;
+  $('#popular-section').hidden = true;
   if (activePage !== 'discover') setPage('discover');
-  if (!query) { showMessage('Type an album or artist to get started.'); return; }
   const requestId = ++searchRequestId;
   searchMatches = [];
   searchArtistMatches = [];
@@ -2293,6 +2423,7 @@ function setPage(page) {
   $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : {rated: 'Rated', unrated: 'In progress'}[activeFilter]) : activePage === 'stats' ? 'Stats' : activePage === 'matchup' ? 'Compare songs' : 'Find music';
   if (activePage === 'stats') renderStats();
   if (activePage === 'matchup') chooseSongMatchup();
+  if (activePage === 'discover' && !discoverHasSearched) void loadPopularDiscover();
   window.scrollTo(0, 0);
 }
 
@@ -2789,6 +2920,25 @@ $('#artist-results').addEventListener('click', event => {
   }
   const button = event.target.closest('[data-artist-id]');
   if (button) openArtist(button.dataset.artistId);
+});
+$('#popular-section').addEventListener('click', event => {
+  const addButton = event.target.closest('[data-add]');
+  if (addButton) { addAlbum(addButton.dataset.add, addButton); return; }
+  const releaseButton = event.target.closest('[data-open-catalog]');
+  if (releaseButton) {
+    const album = searchMatches.find(item => String(item.collectionId) === releaseButton.dataset.openCatalog);
+    if (album) openSearchSuggestion({kind: 'album', item: album});
+    return;
+  }
+  const saveButton = event.target.closest('[data-save-artist-id]');
+  if (saveButton) {
+    if (saveButton.disabled) return;
+    const artist = searchArtistMatches.find(item => String(item.artistId) === saveButton.dataset.saveArtistId);
+    if (artist) toggleSavedArtist(artist);
+    return;
+  }
+  const artistButton = event.target.closest('[data-artist-id]');
+  if (artistButton) openArtist(artistButton.dataset.artistId);
 });
 $('#artist-back').addEventListener('click', () => setPage(artistReturnPage));
 $('#artist-save-button').addEventListener('click', () => {

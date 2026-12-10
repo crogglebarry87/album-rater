@@ -68,6 +68,13 @@
         <div class="section-heading"><div><span class="section-kicker">START A NEW LIST</span><h2>Find a record</h2></div><span class="step-note">01 <i>—</i> SEARCH</span></div>
         <div class="search-hint">Start typing in the header for suggestions. Press Enter to see all matching results.</div>
         <div id="search-message" class="search-message" aria-live="polite"></div>
+        <div id="popular-section" class="popular-section" hidden>
+          <div class="popular-intro"><span class="section-kicker">DISCOVER</span><h2>Popular right now</h2><p>Explore popular artists and releases, or search for something specific.</p><div id="popular-message" class="search-message" role="status"></div></div>
+          <div class="results-section-heading"><div class="results-subheading">ARTISTS</div></div>
+          <div class="artist-results" id="popular-artists"></div>
+          <div class="results-section-heading"><div class="results-subheading">RELEASES</div></div>
+          <div class="search-results" id="popular-releases"></div>
+        </div>
         <div class="artist-results-section" id="artist-results-section" hidden><div class="results-section-heading"><div class="results-subheading">ARTISTS</div><label class="search-sort-control">Sort<select class="search-sort-select" aria-label="Sort artist results"><option value="relevant">Relevant</option><option value="popular">Popular (approx.)</option></select></label></div><div class="artist-results" id="artist-results"></div></div>
         <div class="results-section-heading records-heading-wrap" id="records-heading" hidden><div class="results-subheading">ALBUMS, EPs &amp; SINGLES</div><label class="search-sort-control">Sort<select class="search-sort-select" aria-label="Sort album results"><option value="relevant">Relevant</option><option value="popular">Popular (approx.)</option></select></label></div>
         <div id="search-results" class="search-results" aria-live="polite"></div>

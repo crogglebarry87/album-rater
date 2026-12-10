@@ -19,7 +19,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - Add, rename, remove, filter, sort, and reorder shelf rows. Filter the Releases row by any combination of albums, EPs, and singles. Custom mix rows combine any saved artists, albums, EPs, singles, and individual songs. Songs rows can show songs filtered by artist, release, and individual track; clicking a song opens its release. Edit a row's title in its heading. Row titles sync with the rest of the shelf settings. Drag a row handle or focus it and press the up/down arrows to change row order.
 - Filter the shelf by all records, rated records, or records still in progress. Record rows can be sorted by date added, title, artist, average score, or Custom order; Songs rows by date added, song title, artist, track rating, or Custom order; artist rows by recently saved, name, rating, or Custom order. In Custom order, drag items or focus one and press the left/right arrows to rearrange it.
 - When signed in, shelf layout, filters, row order, sort choices, and custom item order sync to the account; otherwise they stay in this browser.
-- Use the Record shelf and Find music pages in the sidebar. Artist profiles return to the shelf or Find Music page they came from.
+- Use the Record shelf and Find music pages in the sidebar. Find music shows popular releases and artists before the first search. Artist profiles return to the shelf or Find Music page they came from.
 - Choose dark or light appearance and a Forest, Ocean, Berry, Amber, Sakura, Lavender, Teal, Slate, Dynamic, or Release art color theme in Settings. Adjust color intensity from grayscale to full color. Dynamic follows the last album, EP, or single you hovered over. Release art lets you choose a saved release and keeps the page tinted to its cover colors, while preserving the selected light or dark appearance.
 - Create an account with a unique username and choose a music catalog to sync records, artists, ratings, and shelf rows across devices. Sign in with either your username or email. Existing users can change their catalog or username in My account. Change your password or delete your account in account settings; request a reset link from the sign-in screen.
 - Without an account, the shelf stays in browser storage. If the cloud shelf cannot be loaded, use Retry in account settings to try again.
@@ -55,7 +55,7 @@ This repository includes a `render.yaml` Blueprint for a Render Static Site. In 
 
 - `index.html` — page structure and interface.
 - `style.css` — layout, colors, and responsive styles.
-- `game.js` — artist and album search, saved artists, account sign-in, cloud sync, track ratings, averages, and statistics.
+- `game.js` — artist and album search, popular release and artist discovery, saved artists, account sign-in, cloud sync, track ratings, averages, and statistics.
 - `supabase-config.js` — the Supabase project URL and browser publishable key.
 - `supabase-setup.sql` — the collection table, shelf row storage, and row security policies.
 - `supabase/functions/delete-account/index.ts` — authenticated server-side account deletion.

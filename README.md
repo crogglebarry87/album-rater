@@ -33,6 +33,7 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 - Keep the library header visible while scrolling.
 - Keep small interface text at a minimum of 10 px.
 - Keep your shelf and ratings in this browser using local storage, or connect an account to sync them across devices.
+- If your cloud shelf request times out, use the Retry button in your account settings.
 
 EP labels are inferred from track count (six tracks or fewer), so some short albums may be labeled as EPs.
 

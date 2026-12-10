@@ -195,8 +195,8 @@ function updateAuthUI() {
   }
 }
 
-async function loadAccountShelf(user) {
-  if (currentUser?.id === user?.id) return;
+async function loadAccountShelf(user, forceReload = false) {
+  if (!forceReload && currentUser?.id === user?.id) return;
   const guestRecords = records;
   const guestArtistList = savedArtists;
   currentUser = user;
@@ -206,12 +206,27 @@ async function loadAccountShelf(user) {
   const cachedArtists = loadSavedArtists(activeArtistStorageKey);
   updateAuthUI();
   $('#account-sync-status').textContent = 'Loading your saved shelf…';
+  $('#retry-cloud-shelf').hidden = true;
 
-  const {data, error} = await supabaseClient.from(COLLECTION_TABLE).select('albums, artists').eq('user_id', user.id).maybeSingle();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  let result;
+  try {
+    result = await supabaseClient.from(COLLECTION_TABLE).select('albums, artists').eq('user_id', user.id).abortSignal(controller.signal).maybeSingle();
+  } catch (requestError) {
+    result = {data: null, error: requestError};
+  } finally {
+    clearTimeout(timeout);
+  }
+  const {data, error} = result;
   if (error) {
     records = cachedRecords.length ? cachedRecords : guestRecords;
     savedArtists = cachedArtists.length ? cachedArtists : guestArtistList;
-    $('#account-sync-status').textContent = `Cloud shelf unavailable: ${error.message}`;
+    const message = error.name === 'AbortError' || error.name === 'TimeoutError'
+      ? 'The request timed out. Check your connection and try again.'
+      : error.message;
+    $('#account-sync-status').textContent = `Cloud shelf unavailable: ${message}`;
+    $('#retry-cloud-shelf').hidden = false;
     renderLibrary();
     return;
   }
@@ -226,6 +241,7 @@ async function loadAccountShelf(user) {
   }
   try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}
   try { localStorage.setItem(activeArtistStorageKey, JSON.stringify(savedArtists)); } catch {}
+  $('#retry-cloud-shelf').hidden = true;
   renderLibrary();
 }
 
@@ -1271,6 +1287,15 @@ $('#account-button').addEventListener('click', () => {
   authMessage('');
   updateAuthUI();
   $('#auth-dialog').showModal();
+});
+$('#retry-cloud-shelf').addEventListener('click', async () => {
+  if (!currentUser) return;
+  const button = $('#retry-cloud-shelf');
+  button.disabled = true;
+  button.textContent = 'Retrying…';
+  await loadAccountShelf(currentUser, true);
+  button.disabled = false;
+  button.textContent = 'Retry';
 });
 $('#auth-close').addEventListener('click', () => $('#auth-dialog').close());
 $('#auth-dialog').addEventListener('click', event => {

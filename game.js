@@ -59,6 +59,8 @@ const API = 'https://itunes.apple.com';
 const CATALOG_PROVIDERS = ['itunes', 'spotify', 'apple'];
 let catalogProvider = loadCatalogProvider();
 const catalogTokenCache = new Map();
+const communityRatingCache = new Map();
+const communityRatingRequests = new Map();
 const SHELF_ROW_TYPES = {
   all: {title: 'All music', empty: 'Your saved records will appear here.'},
   albums: {title: 'Albums', empty: 'No albums on your shelf yet.'},
@@ -1668,6 +1670,49 @@ function updateArtistSaveControls() {
 
 function formatAverage(value) { return value == null ? '—' : value.toFixed(2).replace(/\.?0+$/, ''); }
 
+async function getCommunityRating(kind, entityId) {
+  const key = `${currentUser.id}:${kind}:${entityId}`;
+  const cached = communityRatingCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  if (communityRatingRequests.has(key)) return communityRatingRequests.get(key);
+  const request = (async () => {
+    const {data, error} = await supabaseClient.rpc('side_a_community_ratings', {
+      requested_release_ids: kind === 'release' ? [String(entityId)] : [],
+      requested_artist_ids: kind === 'artist' ? [String(entityId)] : []
+    });
+    if (error) throw error;
+    const section = kind === 'release' ? 'releases' : 'artists';
+    const value = data?.[section]?.[String(entityId)] || null;
+    communityRatingCache.set(key, {value, expiresAt: Date.now() + 5 * 60 * 1000});
+    return value;
+  })();
+  communityRatingRequests.set(key, request);
+  try { return await request; }
+  finally { communityRatingRequests.delete(key); }
+}
+
+async function refreshCommunityRating(element, kind, entityId) {
+  if (!element) return;
+  const requestId = String((Number(element.dataset.requestId) || 0) + 1);
+  element.dataset.requestId = requestId;
+  element.dataset.entityId = String(entityId);
+  if (!supabaseClient || !currentUser) {
+    element.textContent = 'Sign in to see other listeners’ average.';
+    return;
+  }
+  element.dataset.viewerId = String(currentUser.id);
+  element.textContent = 'Other listeners’ average: loading…';
+  try {
+    const rating = await getCommunityRating(kind, entityId);
+    if (!element.isConnected || element.dataset.requestId !== requestId || element.dataset.entityId !== String(entityId) || element.dataset.viewerId !== String(currentUser?.id)) return;
+    element.textContent = rating
+      ? `Other listeners’ average: ${formatAverage(Number(rating.average))} / 10 · ${rating.users} users`
+      : 'Community average appears after 3 other users rate this.';
+  } catch {
+    if (element.isConnected && element.dataset.requestId === requestId && element.dataset.viewerId === String(currentUser?.id)) element.textContent = 'Community average unavailable.';
+  }
+}
+
 function escapeAttr(value) { return escapeHTML(value).replace(/`/g, '&#96;'); }
 
 async function lookupTracks(collectionId, providerHint = 'itunes') {
@@ -2320,6 +2365,7 @@ async function openArtist(artistOrId, returnPage = activePage) {
   $('#artist-page-meta').textContent = artist.primaryGenreName || 'Artist';
   currentArtist = artist;
   renderArtistScores();
+  void refreshCommunityRating($('#artist-community-rating'), 'artist', artist.artistId);
   $('#view-name').textContent = artist.artistName;
   $('#artist-message').textContent = 'Loading discography…';
   $('#artist-discography').innerHTML = '';
@@ -2391,7 +2437,7 @@ function detailMarkup(record) {
   const isOnShelf = !sharedView && records.some(item => String(item.id) === String(shelfRecordId));
   const rateAttrs = isOnShelf ? '' : ' disabled';
   return `<div class="detail-head">${record.artwork ? `<img class="detail-art" src="${escapeAttr(artwork(record.artwork, 320))}" alt="${escapeAttr(record.title)} cover">` : '<div class="detail-art album-fallback">A</div>'}
-    <div class="detail-copy"><div class="detail-kicker">${escapeHTML(record.type || 'ALBUM / EP')} ${record.year ? `· ${escapeHTML(record.year)}` : ''}</div><h2>${escapeHTML(record.title)}</h2><p>${escapeHTML(record.artist)} · ${tracks.length} tracks</p><div class="detail-score"><strong>${formatAverage(info.average)}</strong><span>/ 10${info.count ? ` · ${info.count} of ${info.total} rated` : ' · no tracks rated yet'}</span></div></div></div>
+    <div class="detail-copy"><div class="detail-kicker">${escapeHTML(record.type || 'ALBUM / EP')} ${record.year ? `· ${escapeHTML(record.year)}` : ''}</div><h2>${escapeHTML(record.title)}</h2><p>${escapeHTML(record.artist)} · ${tracks.length} tracks</p><div class="detail-score"><strong>${formatAverage(info.average)}</strong><span>/ 10${info.count ? ` · ${info.count} of ${info.total} rated` : ' · no tracks rated yet'}</span></div><div class="community-rating" id="community-release-rating"></div></div></div>
     ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><div class="track-heading-actions"><span>TYPE SCORE · 1–10</span><button class="track-reorder-toggle" type="button" data-track-reorder aria-pressed="${reorderMode}"${rateAttrs}>${reorderMode ? 'Done' : 'Reorder tracks'}</button></div></div><div class="track-list${reorderMode ? ' is-reordering' : ''}">${tracks.map((track, index) => `<div class="track-row" data-track-row-id="${track.id}"><div class="track-order-controls"><span class="track-drag-handle" draggable="${reorderMode && isOnShelf}" tabindex="${reorderMode && isOnShelf ? '0' : '-1'}" role="button" aria-roledescription="drag handle" aria-label="Drag ${escapeAttr(track.name)} to reorder">⠿</span></div><span class="track-num">${String(index + 1).padStart(2, '0')}${reorderMode ? `<small class="track-num-original" title="Original track number">${String(track.originalNumber ?? track.number).padStart(2, '0')}</small>` : ''}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="rating-entry"><input class="rating-number" data-rating-input="${track.id}" type="number" min="1" max="10" step="1" inputmode="decimal" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10, up to two decimal places; arrows change by 1"${rateAttrs}></div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
     <div class="detail-actions"><span>${isOnShelf ? 'AVERAGE USES TRACKS YOU’VE RATED' : 'ADD TO SHELF TO RATE TRACKS'}</span><button class="remove-button${isOnShelf ? '' : ' add-record-button'}" data-shelf-toggle="${shelfRecordId}">${isOnShelf ? 'Remove from shelf' : 'Add to shelf'}</button></div>`;
 }
@@ -2465,6 +2511,7 @@ function renderDetail(id) {
     byline.textContent = currentSharedBy ? `Ratings shared by ${currentSharedBy === 'Guest' ? 'Guest' : '@' + currentSharedBy}` : 'Shared ratings snapshot';
     $('.detail-copy', $('#dialog-content')).append(byline);
   }
+  void refreshCommunityRating($('#community-release-rating'), 'release', edition.id);
 }
 
 function openRecord(id, previewRecord = null) {

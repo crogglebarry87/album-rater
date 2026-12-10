@@ -156,6 +156,8 @@ html[data-theme="dark"] .filter-control select{color:#d0d4c8}
 .artist-score-value strong{font:500 25px var(--mono)}
 .artist-score-value span{color:#898c81;font:10px var(--mono)}
 .artist-score-summary p{margin:6px 0 0;color:#85877e;font-size:10px}
+.community-rating{margin-top:8px;color:var(--muted);font:10px var(--mono);line-height:1.5}
+.artist-community-rating{width:min(100%,380px)}
 .artist-discography-section .search-message{margin-top:23px;color:#898c81;font:10px var(--mono);letter-spacing:.08em}
 .artist-discography-section .search-results{margin-top:11px}
 html[data-theme="dark"] .results-subheading,html[data-theme="dark"] .artist-page-kicker,html[data-theme="dark"] .artist-discography-section .search-message{color:#9da194}

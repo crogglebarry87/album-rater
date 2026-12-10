@@ -69,6 +69,103 @@ $$;
 revoke all on function public.side_a_email_for_username(text) from public;
 grant execute on function public.side_a_email_for_username(text) to anon, authenticated;
 
+create or replace function public.side_a_community_ratings(requested_release_ids text[] default '{}', requested_artist_ids text[] default '{}')
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with other_users_editions as (
+    select collections.user_id, edition.value as edition
+    from public.side_a_collections as collections
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(collections.albums) = 'array' then collections.albums else '[]'::jsonb end
+    ) as album(value)
+    cross join lateral (
+      select album.value as value
+      union all
+      select related.value
+      from jsonb_array_elements(
+        case when jsonb_typeof(album.value -> 'relatedEditions') = 'array' then album.value -> 'relatedEditions' else '[]'::jsonb end
+      ) as related(value)
+    ) as edition
+    where auth.uid() is not null
+      and collections.user_id <> auth.uid()
+      and (
+        edition.value ->> 'id' = any(coalesce(requested_release_ids, '{}'::text[]))
+        or edition.value ->> 'artistId' = any(coalesce(requested_artist_ids, '{}'::text[]))
+      )
+  ),
+  rated_tracks as (
+    select editions.user_id,
+      editions.edition ->> 'id' as release_id,
+      editions.edition ->> 'artistId' as artist_id,
+      lower(regexp_replace(coalesce(track.value ->> 'artist', editions.edition ->> 'artist', ''), '[^[:alnum:]]', '', 'g'))
+        || ':' || lower(regexp_replace(coalesce(track.value ->> 'name', ''), '[^[:alnum:]]', '', 'g')) as track_key,
+      case
+        when coalesce(track.value ->> 'rating', '') ~ '^[0-9]+([.][0-9]+)?$'
+        then (track.value ->> 'rating')::numeric
+        else null
+      end as rating
+    from other_users_editions as editions
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(editions.edition -> 'tracks') = 'array' then editions.edition -> 'tracks' else '[]'::jsonb end
+    ) as track(value)
+    where coalesce(track.value ->> 'name', '') <> ''
+  ),
+  valid_rated_tracks as (
+    select * from rated_tracks where rating between 1 and 10
+  ),
+  unique_release_tracks as (
+    select user_id, release_id, track_key, avg(rating) as rating
+    from valid_rated_tracks
+    where release_id = any(coalesce(requested_release_ids, '{}'::text[]))
+    group by user_id, release_id, track_key
+  ),
+  per_user_release as (
+    select user_id, release_id, avg(rating) as average
+    from unique_release_tracks
+    group by user_id, release_id
+  ),
+  community_releases as (
+    select release_id, round(avg(average), 2) as average, count(*) as users
+    from per_user_release
+    group by release_id
+    having count(*) >= 3
+  ),
+  unique_artist_tracks as (
+    select user_id, artist_id, track_key, avg(rating) as rating
+    from valid_rated_tracks
+    where artist_id = any(coalesce(requested_artist_ids, '{}'::text[]))
+    group by user_id, artist_id, track_key
+  ),
+  per_user_artist as (
+    select user_id, artist_id, avg(rating) as average
+    from unique_artist_tracks
+    group by user_id, artist_id
+  ),
+  community_artists as (
+    select artist_id, round(avg(average), 2) as average, count(*) as users
+    from per_user_artist
+    group by artist_id
+    having count(*) >= 3
+  )
+  select jsonb_build_object(
+    'releases', coalesce((
+      select jsonb_object_agg(release_id, jsonb_build_object('average', average, 'users', users))
+      from community_releases
+    ), '{}'::jsonb),
+    'artists', coalesce((
+      select jsonb_object_agg(artist_id, jsonb_build_object('average', average, 'users', users))
+      from community_artists
+    ), '{}'::jsonb)
+  );
+$$;
+
+revoke all on function public.side_a_community_ratings(text[], text[]) from public;
+grant execute on function public.side_a_community_ratings(text[], text[]) to authenticated;
+
 alter table public.side_a_profiles enable row level security;
 revoke all on table public.side_a_profiles from anon, authenticated;
 

@@ -58,6 +58,8 @@ let shelfRows = loadShelfRows();
 let activeShelfFilterRowId = null;
 let artistRatingMode = loadArtistRatingMode();
 let currentRecordId = null;
+let currentEditionId = null;
+let editionLookupRequestId = 0;
 let reorderMode = false;
 let currentArtist = null;
 let artistReturnPage = 'discover';
@@ -960,6 +962,14 @@ function normalizeArtistName(name) {
   return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
 
+function isDeluxeEdition(title) {
+  return /\b(deluxe|expanded|anniversary|bonus tracks?|special edition|super deluxe|complete edition)\b/i.test(String(title || ''));
+}
+
+function normalizeEditionTitle(title) {
+  return normalizeArtistName(String(title || '').replace(/\b(deluxe|expanded|anniversary|bonus tracks?|special edition|super deluxe|complete edition|edition|version|remastered)\b/gi, ''));
+}
+
 function releaseType(item) {
   const tracks = Number(item.trackCount);
   if (tracks <= 1) return 'SINGLE';
@@ -1263,7 +1273,27 @@ function renderDetail(id) {
   const record = records.find(item => String(item.id) === String(id));
   if (!record) return;
   currentRecordId = record.id;
-  $('#dialog-content').innerHTML = detailMarkup(record);
+  const edition = activeReleaseEdition(record);
+  $('#dialog-content').innerHTML = detailMarkup({...record, ...edition, tracks: edition.tracks || []});
+  const editions = releaseEditions(record);
+  if (editions.length > 1) {
+    const toggle = document.createElement('div');
+    toggle.className = 'edition-toggle';
+    toggle.setAttribute('role', 'group');
+    toggle.setAttribute('aria-label', 'Release edition');
+    toggle.innerHTML = editions.map(item => {
+      const label = isDeluxeEdition(item.title) ? 'Deluxe edition' : 'Standard edition';
+      const selected = String(item.id) === String(currentEditionId);
+      return `<button type="button" class="edition-toggle-button" data-edition-id="${escapeAttr(item.id)}" aria-pressed="${selected}">${label}</button>`;
+    }).join('');
+    $('#dialog-content').prepend(toggle);
+  } else if (!record.editionLookupDone && String(record.type).toUpperCase() !== 'SINGLE') {
+    const status = document.createElement('div');
+    status.className = 'edition-toggle-status';
+    status.setAttribute('aria-live', 'polite');
+    status.textContent = 'Checking for another edition…';
+    $('#dialog-content').prepend(status);
+  }
   const artistLine = $('.detail-copy p', $('#dialog-content'));
   const artistLink = document.createElement('button');
   artistLink.type = 'button';
@@ -1275,17 +1305,91 @@ function renderDetail(id) {
 
 function openRecord(id) {
   reorderMode = false;
+  currentEditionId = String(id);
   renderDetail(id);
   $('#album-dialog').showModal();
+  const record = records.find(item => String(item.id) === String(id));
+  if (record) discoverRelatedEdition(record);
+}
+
+function releaseEditions(record) {
+  return [record, ...(Array.isArray(record.relatedEditions) ? record.relatedEditions : [])];
+}
+
+function activeReleaseEdition(record) {
+  return releaseEditions(record).find(edition => String(edition.id) === String(currentEditionId)) || record;
+}
+
+function trackMatchKey(track) {
+  return normalizeArtistName(track?.name || '');
+}
+
+function syncEditionRatings(record) {
+  const ratings = new Map();
+  for (const edition of releaseEditions(record)) {
+    for (const track of edition.tracks || []) {
+      const key = trackMatchKey(track);
+      if (key && track.rating != null && !ratings.has(key)) ratings.set(key, track.rating);
+    }
+  }
+  for (const edition of releaseEditions(record)) {
+    for (const track of edition.tracks || []) {
+      const key = trackMatchKey(track);
+      if (key && ratings.has(key)) track.rating = ratings.get(key);
+    }
+  }
+}
+
+async function discoverRelatedEdition(record) {
+  if (String(record.type).toUpperCase() === 'SINGLE' || record.editionLookupDone || record.relatedEditions?.length) return;
+  const requestId = ++editionLookupRequestId;
+  try {
+    const baseTitle = normalizeEditionTitle(record.title);
+    if (!baseTitle) return;
+    const results = await searchAlbums(`${record.title} ${record.artist}`);
+    if (requestId !== editionLookupRequestId || String(currentRecordId) !== String(record.id)) return;
+    const isCurrentDeluxe = isDeluxeEdition(record.title);
+    const candidate = results.find(item => {
+      const type = releaseType(item);
+      return String(item.collectionId) !== String(record.id) &&
+        normalizeEditionTitle(item.collectionName) === baseTitle &&
+        normalizeArtistName(item.artistName) === normalizeArtistName(record.artist) &&
+        type !== 'SINGLE' && (record.type === 'EP' ? type === 'EP' : type === 'ALBUM') &&
+        isDeluxeEdition(item.collectionName) !== isCurrentDeluxe;
+    });
+    if (!candidate) {
+      record.editionLookupDone = true;
+      saveRecords();
+      return;
+    }
+    const tracks = await lookupTracks(candidate.collectionId);
+    if (requestId !== editionLookupRequestId || String(currentRecordId) !== String(record.id)) return;
+    record.relatedEditions = [{
+      id: candidate.collectionId,
+      title: candidate.collectionName,
+      artist: candidate.artistName,
+      artistId: candidate.artistId || candidate.collectionArtistId || record.artistId || null,
+      artwork: artwork(candidate.artworkUrl100, 600),
+      year: candidate.releaseDate?.slice(0, 4) || '',
+      type: releaseType(candidate),
+      tracks
+    }];
+    record.editionLookupDone = true;
+    syncEditionRatings(record);
+    saveRecords();
+  } catch {
+    // Keep lookup retryable when the catalog is temporarily unavailable.
+  }
 }
 
 function saveTrackOrder(trackIds) {
   const record = records.find(item => String(item.id) === String(currentRecordId));
   if (!record) return;
-  const tracksById = new Map((record.tracks || []).map(track => [String(track.id), track]));
+  const edition = activeReleaseEdition(record);
+  const tracksById = new Map((edition.tracks || []).map(track => [String(track.id), track]));
   const orderedTracks = trackIds.map(id => tracksById.get(String(id))).filter(Boolean);
   if (orderedTracks.length !== tracksById.size) return;
-  record.tracks = orderedTracks.map((track, order) => ({...track, originalNumber: track.originalNumber ?? track.number, number: order + 1}));
+  edition.tracks = orderedTracks.map((track, order) => ({...track, originalNumber: track.originalNumber ?? track.number, number: order + 1}));
   reorderMode = true;
   saveRecords();
 }
@@ -1293,9 +1397,17 @@ function saveTrackOrder(trackIds) {
 function setRating(trackId, rating) {
   const record = records.find(item => String(item.id) === String(currentRecordId));
   if (!record) return;
-  const track = record.tracks.find(item => String(item.id) === String(trackId));
+  const edition = activeReleaseEdition(record);
+  const track = (edition.tracks || []).find(item => String(item.id) === String(trackId));
   if (!track) return;
   track.rating = rating == null ? null : Number(rating);
+  const key = trackMatchKey(track);
+  for (const otherEdition of releaseEditions(record)) {
+    if (otherEdition === edition) continue;
+    for (const otherTrack of otherEdition.tracks || []) {
+      if (trackMatchKey(otherTrack) === key) otherTrack.rating = track.rating;
+    }
+  }
   saveRecords();
 }
 
@@ -1464,6 +1576,12 @@ $('#shelf-rows').addEventListener('dragend', () => {
   if (draggingRow) renderLibrary();
 });
 $('#dialog-content').addEventListener('click', event => {
+  const editionButton = event.target.closest('[data-edition-id]');
+  if (editionButton) {
+    currentEditionId = editionButton.dataset.editionId;
+    renderDetail(currentRecordId);
+    return;
+  }
   const artistLink = event.target.closest('[data-detail-artist-id]');
   if (artistLink) { openDetailArtist(artistLink); return; }
   const reorderToggle = event.target.closest('[data-track-reorder]');
@@ -1523,7 +1641,7 @@ $('#dialog-close').addEventListener('click', () => $('#album-dialog').close());
 $('#album-dialog').addEventListener('click', event => {
   if (event.target === $('#album-dialog')) $('#album-dialog').close();
 });
-$('#album-dialog').addEventListener('close', () => { currentRecordId = null; reorderMode = false; });
+$('#album-dialog').addEventListener('close', () => { currentRecordId = null; currentEditionId = null; editionLookupRequestId++; reorderMode = false; });
 $('#account-button').addEventListener('click', () => {
   authMessage('');
   updateAuthUI();

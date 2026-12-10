@@ -375,3 +375,7 @@ html[data-theme="dark"] .rating-badge{background:color-mix(in srgb,var(--green-d
 html[data-accent][data-theme="dark"] .library-heading h2 span{background:color-mix(in srgb,var(--green-dark) 36%,var(--paper));color:var(--green)}
 html[data-theme="dark"] .rating-number:focus{border-color:var(--green);box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 17%,transparent)}
 html[data-dynamic-theme] body,html[data-dynamic-theme] .sidebar{transition:background-color .28s ease}
+.edition-toggle{display:flex;width:max-content;max-width:100%;gap:3px;margin:0 0 15px;padding:3px;border:1px solid var(--line);border-radius:5px;background:var(--surface-raised)}
+.edition-toggle-button{padding:6px 10px;border:0;border-radius:3px;background:transparent;color:var(--muted);font:10px var(--sans);cursor:pointer}
+.edition-toggle-button[aria-pressed="true"]{background:var(--green-dark);color:var(--paper)}
+.edition-toggle-status{margin:0 0 12px;color:var(--muted);font:10px var(--sans)}

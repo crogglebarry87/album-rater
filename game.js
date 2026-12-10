@@ -1564,6 +1564,25 @@ function shelfFilterOption(name, value, label, selected) {
   return `<label class="shelf-filter-option"><input type="checkbox" name="${name}" value="${escapeAttr(value)}" ${selected ? 'checked' : ''}><span>${escapeHTML(label)}</span></label>`;
 }
 
+function updateShelfFilterPicker(picker) {
+  const count = picker.querySelector('[data-shelf-filter-picker-count]');
+  if (!count) return;
+  count.dataset.emptyLabel ||= count.textContent;
+  const selected = picker.querySelectorAll('.shelf-filter-option input:checked').length;
+  count.textContent = selected ? `${selected} selected` : count.dataset.emptyLabel;
+}
+
+function closeShelfFilterPickers(except = null) {
+  document.querySelectorAll('#shelf-row-filter-dialog .shelf-filter-picker').forEach(picker => {
+    if (picker === except) return;
+    const menu = picker.querySelector('[data-shelf-filter-picker-menu]');
+    const toggle = picker.querySelector('[data-shelf-filter-picker-toggle]');
+    menu.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    picker.classList.remove('is-open');
+  });
+}
+
 function openShelfRowFilter(rowId) {
   const row = shelfRows.find(item => item.id === rowId);
   if (!row) return;
@@ -1630,6 +1649,14 @@ function openShelfRowFilter(rowId) {
         : '<p class="shelf-filter-empty">Add a release with tracks to filter specific songs.</p>';
     }
   }
+  $('#shelf-row-filter-dialog').querySelectorAll('.shelf-filter-picker').forEach(picker => {
+    picker.querySelector('[data-shelf-filter-search]').value = '';
+    picker.querySelectorAll('.shelf-filter-option').forEach(option => { option.hidden = false; });
+    picker.querySelector('[data-shelf-filter-picker-menu]').hidden = true;
+    picker.querySelector('[data-shelf-filter-picker-toggle]').setAttribute('aria-expanded', 'false');
+    picker.classList.remove('is-open');
+    updateShelfFilterPicker(picker);
+  });
   $('#shelf-row-filter-dialog').showModal();
 }
 
@@ -2782,6 +2809,34 @@ $('#shelf-rows').addEventListener('click', event => {
 $('#shelf-row-filter-close').addEventListener('click', () => $('#shelf-row-filter-dialog').close());
 $('#shelf-row-filter-clear').addEventListener('click', () => {
   $('#shelf-row-filter-dialog').querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; });
+  $('#shelf-row-filter-dialog').querySelectorAll('.shelf-filter-picker').forEach(updateShelfFilterPicker);
+});
+$('#shelf-row-filter-dialog').addEventListener('click', event => {
+  const toggle = event.target.closest('[data-shelf-filter-picker-toggle]');
+  if (toggle) {
+    const picker = toggle.closest('.shelf-filter-picker');
+    const menu = picker.querySelector('[data-shelf-filter-picker-menu]');
+    const shouldOpen = menu.hidden;
+    closeShelfFilterPickers(picker);
+    menu.hidden = !shouldOpen;
+    toggle.setAttribute('aria-expanded', String(shouldOpen));
+    picker.classList.toggle('is-open', shouldOpen);
+    if (shouldOpen) picker.querySelector('[data-shelf-filter-search]').focus();
+    return;
+  }
+  if (event.target === $('#shelf-row-filter-dialog')) $('#shelf-row-filter-dialog').close();
+});
+$('#shelf-row-filter-dialog').addEventListener('input', event => {
+  const search = event.target.closest('[data-shelf-filter-search]');
+  if (!search) return;
+  const query = search.value.trim().toLocaleLowerCase();
+  search.closest('.shelf-filter-picker-menu').querySelectorAll('.shelf-filter-option').forEach(option => {
+    option.hidden = !option.textContent.toLocaleLowerCase().includes(query);
+  });
+});
+$('#shelf-row-filter-dialog').addEventListener('change', event => {
+  if (!event.target.matches('.shelf-filter-option input')) return;
+  updateShelfFilterPicker(event.target.closest('.shelf-filter-picker'));
 });
 $('#shelf-row-filter-form').addEventListener('submit', event => {
   event.preventDefault();
@@ -2800,8 +2855,8 @@ $('#shelf-row-filter-form').addEventListener('submit', event => {
   $('#shelf-row-filter-dialog').close();
   renderLibrary();
 });
-$('#shelf-row-filter-dialog').addEventListener('click', event => {
-  if (event.target === $('#shelf-row-filter-dialog')) $('#shelf-row-filter-dialog').close();
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('.shelf-filter-picker')) closeShelfFilterPickers();
 });
 $('#shelf-rows').addEventListener('input', event => {
   const titleInput = event.target.closest('[data-shelf-row-title]');

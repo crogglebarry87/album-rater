@@ -20,7 +20,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - When signed in, shelf layout, filters, row order, sort choices, and custom item order sync to the account; otherwise they stay in this browser.
 - Use the Record shelf and Find music pages in the sidebar. Artist profiles return to the shelf or Find Music page they came from.
 - Choose dark or light appearance and a Forest, Ocean, Berry, Amber, Sakura, Lavender, Teal, Slate, Dynamic, or Release art color theme in Settings. Adjust color intensity from grayscale to full color. Dynamic follows the last album, EP, or single you hovered over. Release art lets you choose a saved release and keeps the page tinted to its cover colors, while preserving the selected light or dark appearance.
-- Create an account with a unique username to sync records, artists, ratings, and shelf rows across devices. Sign in with either your username or email. Existing users can set a unique username in My account. Change your password or delete your account in account settings; request a reset link from the sign-in screen.
+- Create an account with a unique username and choose a music catalog to sync records, artists, ratings, and shelf rows across devices. Sign in with either your username or email. Existing users can change their catalog or username in My account. Change your password or delete your account in account settings; request a reset link from the sign-in screen.
 - Without an account, the shelf stays in browser storage. If the cloud shelf cannot be loaded, use Retry in account settings to try again.
 
 EP labels are inferred from track count (six tracks or fewer), so some short albums may be labeled as EPs.

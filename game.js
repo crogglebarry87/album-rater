@@ -361,7 +361,9 @@ function updateAuthUI() {
   $('#auth-switch').hidden = !configured || signedIn || passwordRecoveryMode;
   $('#password-reset-button').hidden = authMode !== 'signin';
   $('#signup-username-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
+  $('#signup-catalog-provider-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
   $('#signup-username').required = authMode === 'signup' && !signedIn && !passwordRecoveryMode;
+  $('#signup-catalog-provider').required = authMode === 'signup' && !signedIn && !passwordRecoveryMode;
   $('#auth-email').type = authMode === 'signup' ? 'email' : 'text';
   $('#auth-email').autocomplete = authMode === 'signup' ? 'email' : 'username';
   $('#auth-identifier-label').childNodes[0].textContent = authMode === 'signup' ? 'Email' : 'Username or email';
@@ -512,6 +514,7 @@ async function submitAuth(event) {
   const identifier = $('#auth-email').value.trim();
   const password = $('#auth-password').value;
   const username = $('#signup-username').value.trim().toLowerCase();
+  const signupCatalogProvider = normalizeCatalogProvider($('#signup-catalog-provider').value);
   const submit = $('#auth-submit');
   if (authMode === 'signup' && !USERNAME_PATTERN.test(username)) {
     authMessage('Use a username with 3–20 letters, numbers, or underscores.', 'error');
@@ -523,7 +526,7 @@ async function submitAuth(event) {
   authMessage('');
   try {
     if (authMode === 'signup') {
-      const {data, error} = await supabaseClient.auth.signUp({email: identifier, password, options: {emailRedirectTo: window.location.origin, data: {username}}});
+      const {data, error} = await supabaseClient.auth.signUp({email: identifier, password, options: {emailRedirectTo: window.location.origin, data: {username, catalog_provider: signupCatalogProvider}}});
       if (error) throw error;
       if (data.session) {
         $('#auth-dialog').close();

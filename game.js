@@ -1978,6 +1978,11 @@ function matchupPairKey(first, second) {
   return [first.key, second.key].sort().join('::');
 }
 
+function matchupEloAdjustment(chosenRating, otherRating) {
+  const expectedWin = 1 / (1 + 10 ** ((otherRating - chosenRating) / 4));
+  return Math.max(0.01, Math.round(0.4 * (1 - expectedWin) * 100) / 100);
+}
+
 function matchupSongCard(song, choice, adjustment) {
   const amount = adjustment.toFixed(2).replace(/0$/, '').replace(/\.$/, '');
   return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><h2>${escapeHTML(song.name)}</h2><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${amount}</small></button></article>`;
@@ -1990,7 +1995,7 @@ function renderSongMatchup(message = '') {
     return;
   }
   const [first, second] = songMatchup.songs;
-  container.innerHTML = `${matchupSongCard(first, 0, songMatchup.adjustment)}<div class="matchup-versus" aria-hidden="true">VS</div>${matchupSongCard(second, 1, songMatchup.adjustment)}`;
+  container.innerHTML = `${matchupSongCard(first, 0, songMatchup.adjustments[0])}<div class="matchup-versus" aria-hidden="true">VS</div>${matchupSongCard(second, 1, songMatchup.adjustments[1])}`;
 }
 
 function chooseSongMatchup() {
@@ -2000,32 +2005,18 @@ function chooseSongMatchup() {
     renderSongMatchup();
     return;
   }
-  let pair = null;
-  for (let attempt = 0; attempt < Math.min(30, songs.length * 2); attempt++) {
-    const first = songs[Math.floor(Math.random() * songs.length)];
-    const nearby = songs.filter(song => song.key !== first.key && Math.abs(song.rating - first.rating) <= 1);
-    if (nearby.length) { pair = [first, nearby[Math.floor(Math.random() * nearby.length)]]; break; }
-  }
-  if (!pair) {
-    const sorted = [...songs].sort((a, b) => a.rating - b.rating);
-    const nearby = [];
-    for (let index = 1; index < sorted.length; index++) {
-      if (sorted[index].rating - sorted[index - 1].rating <= 1) nearby.push([sorted[index - 1], sorted[index]]);
-    }
-    pair = nearby.length ? nearby[Math.floor(Math.random() * nearby.length)] : null;
-  }
-  if (!pair) {
-    songMatchup = null;
-    renderSongMatchup('There are not two rated songs close enough to compare yet. Rate more songs or adjust a few ratings first.');
-    return;
-  }
+  const first = songs[Math.floor(Math.random() * songs.length)];
+  const second = songs.filter(song => song.key !== first.key)[Math.floor(Math.random() * (songs.length - 1))];
+  const pair = [first, second];
   pair.sort((a, b) => a.key.localeCompare(b.key));
   const key = matchupPairKey(pair[0], pair[1]);
   const prior = songMatchupHistory.get(key);
   const unchanged = prior && prior.firstRating === pair[0].rating && prior.secondRating === pair[1].rating;
-  const adjustment = unchanged ? Math.max(0.01, Math.round(prior.adjustment * 50) / 100) : 0.1;
-  songMatchupHistory.set(key, {firstRating: pair[0].rating, secondRating: pair[1].rating, adjustment});
-  songMatchup = {key, songs: pair, adjustment};
+  const adjustments = unchanged && prior.adjustments
+    ? prior.adjustments.map(amount => Math.max(0.01, Math.round(amount * 50) / 100))
+    : [matchupEloAdjustment(pair[0].rating, pair[1].rating), matchupEloAdjustment(pair[1].rating, pair[0].rating)];
+  songMatchupHistory.set(key, {firstRating: pair[0].rating, secondRating: pair[1].rating, adjustments});
+  songMatchup = {key, songs: pair, adjustments};
   renderSongMatchup();
 }
 
@@ -2052,8 +2043,7 @@ function applySongMatchupChoice(choice) {
   const winner = songMatchup.songs[choice];
   const loser = songMatchup.songs[choice === 0 ? 1 : 0];
   if (!winner || !loser) return;
-  if (winner.rating > loser.rating) { chooseSongMatchup(); return; }
-  const amount = songMatchup.adjustment;
+  const amount = songMatchup.adjustments[choice];
   const nudge = value => Math.max(1, Math.min(10, Math.round(value * 100) / 100));
   const winnerRating = nudge(winner.rating + amount);
   const loserRating = nudge(loser.rating - amount);

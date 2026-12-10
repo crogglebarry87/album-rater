@@ -866,7 +866,8 @@ function parseCssRgb(value) {
 function applyColorIntensity(value = colorIntensity, persist = true) {
   colorIntensity = Math.max(0, Math.min(100, Number(value) || 0));
   const root = document.documentElement;
-  const properties = ['--green', '--green-dark', '--orange'];
+  const properties = ['--green', '--green-dark', '--orange', '--paper', '--white', '--surface-sidebar', '--surface-raised', '--surface-input', '--surface-hover', '--surface-art'];
+  clearReleaseBackground();
   properties.forEach(property => root.style.removeProperty(property));
   const styles = getComputedStyle(root);
   for (const property of properties) {
@@ -880,8 +881,10 @@ function applyColorIntensity(value = colorIntensity, persist = true) {
   const output = $('#color-intensity-value');
   if (slider) slider.value = String(colorIntensity);
   if (output) output.textContent = `${Math.round(colorIntensity)}%`;
+  $('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--paper').trim();
   if (persist) {
     try { localStorage.setItem(COLOR_INTENSITY_KEY, String(colorIntensity)); } catch { /* Keep the value for this page view. */ }
+    refreshDynamicTheme();
   }
 }
 
@@ -893,7 +896,15 @@ function blendRgb(base, tint, amount) {
 }
 
 function blendArtworkColor(base, tint, amount) {
-  const blended = parseCssRgb(blendRgb(base, tint, amount));
+  const tintRgb = parseCssRgb(tint);
+  const intensity = colorIntensity / 100;
+  const neutralizedTint = tintRgb
+    ? `rgb(${tintRgb.map(channel => {
+      const gray = Math.round(tintRgb[0] * 0.2126 + tintRgb[1] * 0.7152 + tintRgb[2] * 0.0722);
+      return Math.round(gray + (channel - gray) * intensity);
+    }).join(' ')})`
+    : tint;
+  const blended = parseCssRgb(blendRgb(base, neutralizedTint, amount));
   if (!blended) return base;
   const isDark = document.documentElement.dataset.theme === 'dark';
   const bounded = blended.map(channel => isDark ? Math.min(channel, 76) : Math.max(channel, 190));
@@ -932,7 +943,7 @@ function getArtworkColor(url) {
 function clearReleaseBackground() {
   dynamicThemeRequestId++;
   dynamicThemeBase = null;
-  ['--paper', '--surface-sidebar', '--surface-raised', '--surface-input', '--surface-hover'].forEach(property => document.documentElement.style.removeProperty(property));
+  ['--paper', '--white', '--surface-sidebar', '--surface-raised', '--surface-input', '--surface-hover', '--surface-art'].forEach(property => document.documentElement.style.removeProperty(property));
   const paper = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
   $('meta[name="theme-color"]').content = paper;
 }
@@ -964,6 +975,7 @@ async function applyReleaseBackground(release) {
 
 function refreshDynamicTheme() {
   clearReleaseBackground();
+  applyColorIntensity(colorIntensity, false);
   if (dynamicThemeEnabled && lastHoveredArtworkUrl) applyReleaseBackground(lastHoveredArtworkUrl);
   else if (releaseThemeEnabled && selectedReleaseThemeArtworkUrl()) applyReleaseBackground(selectedReleaseThemeArtworkUrl());
 }

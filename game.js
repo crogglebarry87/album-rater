@@ -445,7 +445,7 @@ searchAlbums = async query => {
   return results;
 };
 
-$('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).toUpperCase();
+$('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
 applyTheme(document.documentElement.dataset.theme || 'dark', false);
 renderLibrary();
 initializeAuth();

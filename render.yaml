@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: side-a
+    runtime: static
+    branch: main
+    buildCommand: mkdir -p dist && cp index.html style.css game.js supabase-config.js dist/
+    staticPublishPath: ./dist

@@ -6,19 +6,37 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 
 - Search the music catalog by album or artist.
 - Save albums and EPs to your shelf.
-- Rate each track from 1 to 10. Select a score again to clear it.
+- Rate each track from 1 to 10 using its dropdown number field. Clear a score from the same menu.
 - See the average of the tracks you have rated so far; unrated tracks are not included.
 - Filter your shelf by all records, rated records, or records still in progress. Sort by date added, title, artist, or average score.
-- Keep your shelf and ratings in this browser using local storage.
+- Use dark mode by default, switch to light mode with the header toggle, and keep your choice in this browser.
+- Keep your shelf and ratings in this browser using local storage, or connect an account to sync them across devices.
 
 EP labels are inferred from track count (six tracks or fewer), so some short albums may be labeled as EPs.
 
 ## Run it
 
-Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection and use Apple's public iTunes Search API with its callback response for browser compatibility. There is no account or server; the saved collection stays in the browser and device where you use the site.
+Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection and use Apple's public iTunes Search API with its callback response for browser compatibility.
+
+## Accounts and cloud sync
+
+The account system uses Supabase email and password authentication, with each user's collection stored in a row protected by Row Level Security. To enable it:
+
+1. Create a Supabase project and copy its project URL and publishable key into `supabase-config.js`.
+2. In the Supabase SQL Editor, run `supabase-setup.sql` to create the collection table and user-only access policies.
+3. In Supabase Authentication settings, add your deployed Render URL to the allowed redirect URLs.
+4. Redeploy the Render site. Visitors can then create accounts or sign in from the header.
+
+The publishable key is intended for browser use; never put a Supabase secret or service-role key in this file. The row policies keep each account's collection private. Existing browser-only records are copied to the account the first time a user signs in on that browser. Without Supabase configuration, the site continues to work with browser-only storage.
+
+## Deploy on Render
+
+This repository includes a `render.yaml` Blueprint for a Render Static Site. In Render, choose **New > Blueprint**, connect this Git repository, and apply the `side-a` service. Render builds the site files into `dist/` and publishes that folder. The service is configured to deploy from `main`.
 
 ## Files
 
 - `index.html` — page structure and interface.
 - `style.css` — layout, colors, and responsive styles.
-- `game.js` — search, saved collection, track ratings, averages, and filtering behavior.
+- `game.js` — search, account sign-in, cloud sync, track ratings, averages, and filtering behavior.
+- `supabase-config.js` — the Supabase project URL and browser publishable key.
+- `supabase-setup.sql` — the collection table and row security policies.

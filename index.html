@@ -3,10 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f2eb">
+  <meta name="theme-color" content="#141713">
   <title>Side A — your record shelf</title>
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('side-a-theme-v1') || 'dark'; } catch { document.documentElement.dataset.theme = 'dark'; }</script>
   <link rel="preconnect" href="https://itunes.apple.com">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="supabase-config.js" defer></script>
   <script src="game.js" defer></script>
 </head>
 <body>
@@ -27,7 +31,7 @@
     <main class="main-content">
       <header class="topbar">
         <div class="crumb"><span>LIBRARY</span><span class="crumb-slash">/</span><strong id="view-name">All records</strong></div>
-        <div class="topbar-note"><span class="status-dot"></span> YOUR PERSONAL LISTENING LOG</div>
+        <div class="topbar-actions"><div class="topbar-note"><span class="status-dot"></span> YOUR PERSONAL LISTENING LOG</div><button class="account-button" id="account-button" type="button">Sign in</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light mode"><span class="theme-icon" aria-hidden="true">☼</span><span class="theme-label">Light mode</span></button></div>
       </header>
 
       <section class="hero">
@@ -64,6 +68,30 @@
     <div class="dialog-wrap">
       <button class="dialog-close" id="dialog-close" aria-label="Close album details">×</button>
       <div id="dialog-content"></div>
+    </div>
+  </dialog>
+  <dialog id="auth-dialog" class="auth-dialog">
+    <div class="auth-card">
+      <button class="dialog-close" id="auth-close" type="button" aria-label="Close account dialog">×</button>
+      <div class="auth-mark" aria-hidden="true">a</div>
+      <div class="auth-kicker">YOUR RECORD SHELF, EVERYWHERE</div>
+      <h2 id="auth-title">Sign in</h2>
+      <p id="auth-description">Sign in to keep your albums and ratings with your account.</p>
+      <div class="auth-config-note" id="auth-config-note" hidden>Account sign-in needs a Supabase project. Add your project URL and publishable key in <code>supabase-config.js</code>, then run <code>supabase-setup.sql</code> in the Supabase SQL Editor.</div>
+      <div id="auth-form-panel">
+        <form id="auth-form">
+          <label class="auth-field">Email<input id="auth-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
+          <label class="auth-field">Password<input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required></label>
+          <div class="auth-message" id="auth-message" aria-live="polite"></div>
+          <button class="auth-submit" id="auth-submit" type="submit">Sign in</button>
+        </form>
+        <button class="auth-switch" id="auth-switch" type="button">New to Side A? Create an account</button>
+      </div>
+      <div class="auth-signed-in" id="auth-signed-in" hidden>
+        <div class="auth-email-display" id="auth-email-display"></div>
+        <div class="sync-indicator" id="account-sync-status">Your shelf is synced to your account.</div>
+        <button class="auth-signout" id="auth-signout" type="button">Sign out</button>
+      </div>
     </div>
   </dialog>
 </body>

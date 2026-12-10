@@ -1,9 +1,16 @@
 const STORAGE_KEY = 'side-a-records-v1';
+const THEME_KEY = 'side-a-theme-v1';
+const COLLECTION_TABLE = 'side_a_collections';
 const API = 'https://itunes.apple.com';
 let records = loadRecords();
 let activeFilter = 'all';
 let currentRecordId = null;
 let searchMatches = [];
+let supabaseClient = null;
+let currentUser = null;
+let activeStorageKey = STORAGE_KEY;
+let cloudSaveQueue = Promise.resolve();
+let authMode = 'signin';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -33,17 +40,164 @@ function requestCatalog(url) {
   });
 }
 
-function loadRecords() {
+function loadRecords(key = STORAGE_KEY) {
   try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    const value = JSON.parse(localStorage.getItem(key) || '[]');
     return Array.isArray(value) ? value : [];
   } catch { return []; }
 }
 
+function saveCloudRecords(userId, albums) {
+  if (!supabaseClient || !userId) return Promise.resolve();
+  const snapshot = JSON.parse(JSON.stringify(albums));
+  cloudSaveQueue = cloudSaveQueue.catch(() => {}).then(async () => {
+    if (!currentUser || currentUser.id !== userId) return;
+    $('#account-sync-status').textContent = 'Saving your shelf…';
+    const {error} = await supabaseClient.from(COLLECTION_TABLE).upsert({user_id: userId, albums: snapshot, updated_at: new Date().toISOString()}, {onConflict: 'user_id'});
+    if (error) throw error;
+    if (currentUser?.id === userId) $('#account-sync-status').textContent = 'Your shelf is synced to your account.';
+  }).catch(error => {
+    if (currentUser?.id === userId) $('#account-sync-status').textContent = `Sync failed: ${error.message}`;
+  });
+  return cloudSaveQueue;
+}
+
 function saveRecords() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}
   renderLibrary();
+  if (currentUser) saveCloudRecords(currentUser.id, records);
   if (currentRecordId) renderDetail(currentRecordId);
+}
+
+function authMessage(message, kind = '') {
+  const node = $('#auth-message');
+  node.textContent = message;
+  node.className = `auth-message ${kind}`;
+}
+
+function updateAuthUI() {
+  const configured = Boolean(supabaseClient);
+  const signedIn = Boolean(currentUser);
+  $('#auth-config-note').hidden = configured;
+  $('#auth-form-panel').hidden = !configured || signedIn;
+  $('#auth-signed-in').hidden = !signedIn;
+  $('#auth-switch').hidden = !configured || signedIn;
+  $('#account-button').textContent = signedIn ? 'My account' : 'Sign in';
+  if (signedIn) {
+    $('#auth-title').textContent = 'Your account';
+    $('#auth-description').textContent = 'Your record shelf is connected to this account.';
+    $('#auth-email-display').textContent = currentUser.email || 'Signed in';
+  } else if (configured) {
+    $('#auth-title').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
+    $('#auth-description').textContent = authMode === 'signup' ? 'Create an account to keep your ratings across devices.' : 'Sign in to keep your albums and ratings with your account.';
+    $('#auth-submit').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
+    $('#auth-switch').textContent = authMode === 'signup' ? 'Already have an account? Sign in' : 'New to Side A? Create an account';
+    $('#auth-password').autocomplete = authMode === 'signup' ? 'new-password' : 'current-password';
+  }
+}
+
+async function loadAccountShelf(user) {
+  if (currentUser?.id === user?.id) return;
+  const guestRecords = records;
+  currentUser = user;
+  activeStorageKey = `${STORAGE_KEY}:${user.id}`;
+  const cachedRecords = loadRecords(activeStorageKey);
+  updateAuthUI();
+  $('#account-sync-status').textContent = 'Loading your saved shelf…';
+
+  const {data, error} = await supabaseClient.from(COLLECTION_TABLE).select('albums').eq('user_id', user.id).maybeSingle();
+  if (error) {
+    records = cachedRecords.length ? cachedRecords : guestRecords;
+    $('#account-sync-status').textContent = `Cloud shelf unavailable: ${error.message}`;
+    renderLibrary();
+    return;
+  }
+
+  if (data && Array.isArray(data.albums)) {
+    records = data.albums;
+  } else {
+    records = cachedRecords.length ? cachedRecords : guestRecords;
+    await saveCloudRecords(user.id, records);
+  }
+  try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}
+  renderLibrary();
+}
+
+async function handleAuthSession(session) {
+  const user = session?.user || null;
+  if (!user) {
+    currentUser = null;
+    activeStorageKey = STORAGE_KEY;
+    records = loadRecords(STORAGE_KEY);
+    updateAuthUI();
+    renderLibrary();
+    return;
+  }
+  await loadAccountShelf(user);
+}
+
+function initializeAuth() {
+  const config = window.SIDE_A_SUPABASE_CONFIG || {};
+  const configured = typeof config.url === 'string' && config.url.startsWith('https://') &&
+    typeof config.publishableKey === 'string' && config.publishableKey.length > 10;
+  if (configured && window.supabase?.createClient) {
+    supabaseClient = window.supabase.createClient(config.url, config.publishableKey);
+    supabaseClient.auth.onAuthStateChange((_event, session) => {
+      setTimeout(() => handleAuthSession(session), 0);
+    });
+    supabaseClient.auth.getSession().then(({data, error}) => {
+      if (error) authMessage(error.message, 'error');
+      else handleAuthSession(data.session);
+    });
+  } else if (configured) {
+    $('#auth-config-note').textContent = 'The sign-in library did not load. Check your internet connection and reload the page.';
+  }
+  updateAuthUI();
+}
+
+async function submitAuth(event) {
+  event.preventDefault();
+  if (!supabaseClient) return;
+  const email = $('#auth-email').value.trim();
+  const password = $('#auth-password').value;
+  const submit = $('#auth-submit');
+  submit.disabled = true;
+  submit.textContent = authMode === 'signup' ? 'Creating…' : 'Signing in…';
+  authMessage('');
+  try {
+    if (authMode === 'signup') {
+      const {data, error} = await supabaseClient.auth.signUp({email, password, options: {emailRedirectTo: window.location.origin}});
+      if (error) throw error;
+      if (data.session) {
+        $('#auth-dialog').close();
+      } else {
+        authMessage('Check your email for a confirmation link, then come back to sign in.', 'success');
+      }
+    } else {
+      const {error} = await supabaseClient.auth.signInWithPassword({email, password});
+      if (error) throw error;
+      $('#auth-dialog').close();
+    }
+  } catch (error) {
+    authMessage(error.message || 'Could not complete sign in. Please try again.', 'error');
+  } finally {
+    submit.disabled = false;
+    updateAuthUI();
+  }
+}
+
+function applyTheme(theme, persist = true) {
+  const normalized = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = normalized;
+  const nextTheme = normalized === 'dark' ? 'light' : 'dark';
+  const toggle = $('#theme-toggle');
+  toggle.setAttribute('aria-label', `Switch to ${nextTheme} mode`);
+  $('.theme-label', toggle).textContent = `${nextTheme[0].toUpperCase()}${nextTheme.slice(1)} mode`;
+  $('.theme-icon', toggle).textContent = normalized === 'dark' ? '☼' : '☾';
+  $('meta[name="theme-color"]').content = normalized === 'dark' ? '#141713' : '#f5f2eb';
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, normalized); } catch { /* The page still changes theme if storage is unavailable. */ }
+  }
 }
 
 function scoreInfo(record) {
@@ -180,7 +334,7 @@ function detailMarkup(record) {
   const tracks = [...(record.tracks || [])].sort((a, b) => a.number - b.number);
   return `<div class="detail-head">${record.artwork ? `<img class="detail-art" src="${escapeAttr(artwork(record.artwork, 320))}" alt="${escapeAttr(record.title)} cover">` : '<div class="detail-art album-fallback">A</div>'}
     <div class="detail-copy"><div class="detail-kicker">${escapeHTML(record.type || 'ALBUM / EP')} ${record.year ? `· ${escapeHTML(record.year)}` : ''}</div><h2>${escapeHTML(record.title)}</h2><p>${escapeHTML(record.artist)} · ${tracks.length} tracks</p><div class="detail-score"><strong>${formatAverage(info.average)}</strong><span>/ 10${info.count ? ` · ${info.count} of ${info.total} rated` : ' · no tracks rated yet'}</span></div></div></div>
-    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><span>YOUR SCORE · 1–10</span></div><div class="track-list">${tracks.map((track, index) => `<div class="track-row"><span class="track-num">${String(index + 1).padStart(2, '0')}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="track-rating" aria-label="Rate ${escapeAttr(track.name)}">${Array.from({length:10}, (_, i) => i + 1).map(score => `<button class="score-button ${Number(track.rating) === score ? 'selected' : ''}" data-track="${track.id}" data-score="${score}" aria-label="Rate ${escapeAttr(track.name)} ${score} out of 10" aria-pressed="${Number(track.rating) === score}">${score}</button>`).join('')}</div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
+    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><span>YOUR SCORE · 1–10</span></div><div class="track-list">${tracks.map((track, index) => `<div class="track-row"><span class="track-num">${String(index + 1).padStart(2, '0')}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><details class="rating-menu"><summary class="rating-trigger" aria-label="Set score for ${escapeAttr(track.name)}"><span>${track.rating ? `${track.rating} / 10` : 'Rate'}</span><span class="rating-caret" aria-hidden="true">⌄</span></summary><form class="rating-popover" data-rating-form="${track.id}"><label>YOUR SCORE <span>1–10</span><input name="rating" type="number" min="1" max="10" step="1" inputmode="numeric" placeholder="Type 1 to 10" value="${track.rating ?? ''}" required></label><div class="rating-actions"><button class="rating-save" type="submit">Save</button>${track.rating ? '<button class="rating-clear" type="button" data-clear-rating="">Clear</button>' : ''}</div></form></details></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
     <div class="detail-actions"><span>AVERAGE USES TRACKS YOU’VE RATED</span><button class="remove-button" data-remove="${record.id}">Remove from shelf</button></div>`;
 }
 
@@ -201,7 +355,7 @@ function setRating(trackId, rating) {
   if (!record) return;
   const track = record.tracks.find(item => String(item.id) === String(trackId));
   if (!track) return;
-  track.rating = Number(track.rating) === rating ? null : rating;
+  track.rating = rating == null ? null : Number(rating);
   saveRecords();
 }
 
@@ -229,14 +383,53 @@ $('#album-grid').addEventListener('keydown', event => {
   }
 });
 $('#dialog-content').addEventListener('click', event => {
-  const score = event.target.closest('[data-score]');
+  const clear = event.target.closest('[data-clear-rating]');
   const remove = event.target.closest('[data-remove]');
-  if (score) setRating(score.dataset.track, Number(score.dataset.score));
+  if (clear) {
+    const form = clear.closest('[data-rating-form]');
+    setRating(form.dataset.ratingForm, null);
+  }
   if (remove) removeRecord(remove.dataset.remove);
+});
+$('#dialog-content').addEventListener('submit', event => {
+  const form = event.target.closest('[data-rating-form]');
+  if (!form) return;
+  event.preventDefault();
+  const input = form.elements.rating;
+  const value = Number(input.value);
+  if (!input.reportValidity() || !Number.isInteger(value) || value < 1 || value > 10) return;
+  setRating(form.dataset.ratingForm, value);
 });
 $('#dialog-close').addEventListener('click', () => $('#album-dialog').close());
 $('#album-dialog').addEventListener('close', () => { currentRecordId = null; });
+$('#account-button').addEventListener('click', () => {
+  authMessage('');
+  updateAuthUI();
+  $('#auth-dialog').showModal();
+});
+$('#auth-close').addEventListener('click', () => $('#auth-dialog').close());
+$('#auth-form').addEventListener('submit', submitAuth);
+$('#auth-switch').addEventListener('click', () => {
+  authMode = authMode === 'signin' ? 'signup' : 'signin';
+  authMessage('');
+  updateAuthUI();
+});
+$('#auth-signout').addEventListener('click', async () => {
+  if (!supabaseClient) return;
+  const button = $('#auth-signout');
+  button.disabled = true;
+  const {error} = await supabaseClient.auth.signOut();
+  button.disabled = false;
+  if (error) {
+    $('#account-sync-status').textContent = `Could not sign out: ${error.message}`;
+  } else {
+    $('#auth-dialog').close();
+  }
+});
 $('#sort-select').addEventListener('change', renderLibrary);
+$('#theme-toggle').addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+});
 document.querySelector('.nav-list').addEventListener('click', event => {
   const button = event.target.closest('[data-filter]');
   if (!button) return;
@@ -253,4 +446,6 @@ searchAlbums = async query => {
 };
 
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).toUpperCase();
+applyTheme(document.documentElement.dataset.theme || 'dark', false);
 renderLibrary();
+initializeAuth();

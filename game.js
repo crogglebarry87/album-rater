@@ -59,6 +59,7 @@ const API = 'https://itunes.apple.com';
 const CATALOG_PROVIDERS = ['itunes', 'spotify', 'apple'];
 let catalogProvider = loadCatalogProvider();
 const catalogTokenCache = new Map();
+const catalogTokenRequests = new Map();
 const communityRatingCache = new Map();
 const communityRatingRequests = new Map();
 const SHELF_ROW_TYPES = {
@@ -182,19 +183,50 @@ async function getCatalogToken(provider) {
   const cached = catalogTokenCache.get(provider);
   if (cached && cached.expiresAt > Date.now() + 60000) return cached.token;
   if (!supabaseClient || !currentUser) throw new Error(`Sign in to use the ${provider === 'apple' ? 'Apple Music' : 'Spotify'} catalog.`);
-  const {data, error} = await supabaseClient.functions.invoke('catalog-token', {body: {provider}});
-  if (error) throw new Error(error.message || `Could not connect to ${provider === 'apple' ? 'Apple Music' : 'Spotify'}.`);
-  if (!data?.token) throw new Error(data?.error || `The ${provider === 'apple' ? 'Apple Music' : 'Spotify'} catalog is not configured yet.`);
-  catalogTokenCache.set(provider, {token: data.token, expiresAt: Date.now() + Number(data.expiresIn || 3000) * 1000});
-  return data.token;
+  if (catalogTokenRequests.has(provider)) return catalogTokenRequests.get(provider);
+  const request = (async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const {data, error} = await supabaseClient.functions.invoke('catalog-token', {body: {provider}, signal: controller.signal});
+      if (error) {
+        let message = error.message || `Could not connect to ${provider === 'apple' ? 'Apple Music' : 'Spotify'}.`;
+        try {
+          const details = await error.context?.clone?.().json();
+          if (details?.error) message = details.error;
+        } catch {}
+        throw new Error(message);
+      }
+      if (!data?.token) throw new Error(data?.error || `The ${provider === 'apple' ? 'Apple Music' : 'Spotify'} catalog is not configured yet.`);
+      catalogTokenCache.set(provider, {token: data.token, expiresAt: Date.now() + Number(data.expiresIn || 3000) * 1000});
+      return data.token;
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error(`${provider === 'apple' ? 'Apple Music' : 'Spotify'} sign-in request timed out. Check your connection and try again.`);
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  })();
+  catalogTokenRequests.set(provider, request);
+  try { return await request; }
+  finally { if (catalogTokenRequests.get(provider) === request) catalogTokenRequests.delete(provider); }
 }
 
 async function requestMusicCatalog(provider, url) {
   const token = await getCatalogToken(provider);
-  const response = await fetch(url, {headers: {Authorization: `Bearer ${token}`}});
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error?.message || data.errors?.[0]?.detail || `${provider === 'apple' ? 'Apple Music' : 'Spotify'} catalog request failed (${response.status}).`);
-  return data;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(url, {headers: {Authorization: `Bearer ${token}`}, signal: controller.signal});
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error?.message || data.errors?.[0]?.detail || `${provider === 'apple' ? 'Apple Music' : 'Spotify'} catalog request failed (${response.status}).`);
+    return data;
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error(`${provider === 'apple' ? 'Apple Music' : 'Spotify'} search timed out. Check the catalog credentials and connection, then try again.`);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function appleArtwork(url, size = 600) {
@@ -2164,8 +2196,8 @@ async function performSuggestions(query, requestId) {
     panel.hidden = false;
     $('#search-input').setAttribute('aria-expanded', 'true');
     $('#search-input').removeAttribute('aria-activedescendant');
-  } catch {
-    if (requestId === suggestionRequestId) showSuggestionStatus('Suggestions unavailable. Press Enter to search.');
+  } catch (error) {
+    if (requestId === suggestionRequestId) showSuggestionStatus(`${error.message || 'Catalog suggestions are unavailable.'} Press Enter to retry.`);
   }
 }
 

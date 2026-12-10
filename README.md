@@ -5,7 +5,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 ## Features
 
 - Search for albums and artists using live suggestions or the full results page. Results can be sorted by relevance or approximate popularity.
-- Choose iTunes, Spotify, or Apple Music as the catalog in Settings. The choice syncs to the account; iTunes works without catalog credentials, while Spotify and Apple Music require the site owner to configure their server-side API credentials.
+- Choose iTunes, Spotify, or Apple Music as the catalog in Settings. The choice syncs to the account; iTunes works without catalog credentials, while Spotify and Apple Music require a signed-in account and the site owner to configure their server-side API credentials.
 - Dropdown choice controls can be searched by typing, including shelf filters, row sorting, theme release selection, chart type, and Stats artist/release choices.
 - Select a release suggestion or search result to preview its tracks without adding it to your shelf. The release window's Add to shelf/Remove from shelf button toggles its saved state; search results also have a separate Add button. Artist suggestions open the artist's discography, where releases can be previewed or explicitly added.
 - Save albums, EPs, singles, and artists to your shelf. Track rating and reordering are available for releases on your shelf. Click an artist name in a release's rating window to open their profile.

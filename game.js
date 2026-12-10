@@ -831,9 +831,17 @@ function donutSegmentPath(start, end) {
     ' L' + innerEnd.join(' ') + ' A28 28 0 ' + largeArc + ' 0 ' + innerStart.join(' ') + ' Z';
 }
 
+function statsSeriesClass(index) {
+  return 'stats-series-' + (index % 6);
+}
+
+function statsSeriesKeyMarkup(index) {
+  return '<i class="stats-series-key ' + statsSeriesClass(index) + '" aria-hidden="true"></i>';
+}
+
 function statsChartLegendMarkup(series) {
   return '<div class="stats-chart-legend">' + series.map((entry, index) =>
-    '<span><i class="stats-series-' + (index % 6) + '"></i>' + escapeHTML(entry.label) + '</span>'
+    '<span>' + statsSeriesKeyMarkup(index) + escapeHTML(entry.label) + '</span>'
   ).join('') + '</div>';
 }
 
@@ -852,7 +860,7 @@ function ratingDistributionMarkup(series, chartType) {
         angle = end;
         return path;
       }).join('');
-      return '<article class="stats-donut-card"><h4>' + escapeHTML(entry.label) + '</h4><svg viewBox="0 0 120 120" role="img" aria-label="' +
+      return '<article class="stats-donut-card ' + statsSeriesClass(seriesIndex) + '"><h4>' + statsSeriesKeyMarkup(seriesIndex) + '<span>' + escapeHTML(entry.label) + '</span></h4><svg viewBox="0 0 120 120" role="img" aria-label="' +
         escapeAttr('Rating distribution for ' + entry.label) + '">' +
         (total ? slices : '<circle class="stats-donut-empty" cx="60" cy="60" r="39"></circle>') +
         '</svg><p>' + total + ' rated tracks</p></article>';
@@ -872,9 +880,9 @@ function ratingDistributionMarkup(series, chartType) {
     marks = series.map((entry, seriesIndex) => {
       const points = counts[seriesIndex].map((count, index) => (50 + index * 100) + ',' + (145 - count / peak * 120)).join(' ');
       const dots = counts[seriesIndex].map((count, index) =>
-        '<circle class="stats-series-' + (seriesIndex % 6) + '" cx="' + (50 + index * 100) + '" cy="' + (145 - count / peak * 120) + '" r="3"></circle>'
+        '<circle class="' + statsSeriesClass(seriesIndex) + '" cx="' + (50 + index * 100) + '" cy="' + (145 - count / peak * 120) + '" r="3"></circle>'
       ).join('');
-      return '<polyline class="stats-chart-line stats-series-' + (seriesIndex % 6) + '" points="' + points + '"></polyline>' + dots;
+      return '<polyline class="stats-chart-line ' + statsSeriesClass(seriesIndex) + '" points="' + points + '"></polyline>' + dots;
     }).join('');
   } else {
     const groupWidth = 78;
@@ -883,7 +891,7 @@ function ratingDistributionMarkup(series, chartType) {
       return seriesCounts.map((count, index) => {
         const height = count ? Math.max(2, count / peak * 120) : 0;
         const x = 50 + index * 100 - groupWidth / 2 + seriesIndex * barWidth + (groupWidth - barWidth * counts.length) / 2;
-        return count ? '<rect class="stats-chart-rect stats-series-' + (seriesIndex % 6) + '" x="' + x + '" y="' + (145 - height) + '" width="' + Math.max(2, barWidth - 2) + '" height="' + height + '" rx="2"></rect>' : '';
+        return count ? '<rect class="stats-chart-rect ' + statsSeriesClass(seriesIndex) + '" x="' + x + '" y="' + (145 - height) + '" width="' + Math.max(2, barWidth - 2) + '" height="' + height + '" rx="2"></rect>' : '';
       }).join('');
     }).join('');
   }
@@ -911,7 +919,7 @@ function renderStats() {
   $('#stats-comparisons').innerHTML = statsComparisons.map(value => {
     const option = options.find(item => item.value === value);
     return option ? '<button class="stats-comparison-chip" type="button" data-remove-stats-comparison="' +
-      escapeAttr(value) + '" aria-label="Remove comparison ' + escapeAttr(option.label) + '">' + escapeHTML(option.label) + ' <span aria-hidden="true">×</span></button>' : '';
+      escapeAttr(value) + '" aria-label="Remove comparison ' + escapeAttr(option.label) + '">' + statsSeriesKeyMarkup(index + 1) + '<span class="stats-comparison-label">' + escapeHTML(option.label) + '</span><span class="stats-comparison-remove" aria-hidden="true">×</span></button>' : '';
   }).join('');
   $('#stats-chart-type').value = statsChartType;
   const content = $('#stats-content');

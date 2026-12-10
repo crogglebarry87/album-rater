@@ -2492,92 +2492,46 @@ function ratedShelfSongs() {
       key, record, track, recordId: String(record.id), trackId: String(track.id), name: track.name, artist: track.artist || record.artist,
       release: record.title, artwork: record.artwork, rating: Number(track.rating),
       matchupCount: Math.max(0, Math.floor(Number(track.matchupCount) || 0)),
-      matchupRatingDeviation: Number(track.matchupRatingDeviation), matchupVolatility: Number(track.matchupVolatility)
+      matchupRatingDeviation: Number(track.matchupRatingDeviation)
     }));
 }
 
-const MATCHUP_GLICKO_SCALE = 173.7178;
-const MATCHUP_INITIAL_RATING_DEVIATION = 140;
-const MATCHUP_INITIAL_VOLATILITY = 0.06;
-const MATCHUP_GLICKO_TAU = 0.5;
-const MATCHUP_GLICKO_EPSILON = 0.000001;
+const MATCHUP_GLICKO_Q = Math.LN10 / 400;
+const MATCHUP_GLICKO_POINTS_PER_SCORE = 200;
+const MATCHUP_INITIAL_RATING_DEVIATION = 100;
+const MATCHUP_MIN_RATING_DEVIATION = 35;
 
 function matchupGlickoState(song) {
   const count = Math.max(0, Number(song.matchupCount) || 0);
   const storedDeviation = Number(song.matchupRatingDeviation);
   const ratingDeviation = Number.isFinite(storedDeviation) && storedDeviation > 0
-    ? Math.max(30, Math.min(MATCHUP_INITIAL_RATING_DEVIATION, storedDeviation))
-    : Math.max(60, MATCHUP_INITIAL_RATING_DEVIATION / Math.sqrt(1 + count / 2));
-  const storedVolatility = Number(song.matchupVolatility);
-  const volatility = Number.isFinite(storedVolatility) && storedVolatility > 0
-    ? Math.max(0.01, Math.min(0.5, storedVolatility))
-    : MATCHUP_INITIAL_VOLATILITY;
-  return {rating: Number(song.rating), ratingDeviation, volatility};
+    ? Math.max(MATCHUP_MIN_RATING_DEVIATION, Math.min(MATCHUP_INITIAL_RATING_DEVIATION, storedDeviation))
+    : Math.max(MATCHUP_MIN_RATING_DEVIATION, MATCHUP_INITIAL_RATING_DEVIATION / Math.sqrt(1 + count / 2));
+  return {rating: Number(song.rating), ratingDeviation};
 }
 
-function matchupGlickoG(phi) {
-  return 1 / Math.sqrt(1 + 3 * phi * phi / (Math.PI * Math.PI));
+function matchupGlickoG(opponentDeviation) {
+  const qSquared = MATCHUP_GLICKO_Q * MATCHUP_GLICKO_Q;
+  return 1 / Math.sqrt(1 + 3 * qSquared * opponentDeviation * opponentDeviation / (Math.PI * Math.PI));
 }
 
-function matchupGlickoExpected(mu, opponentMu, opponentPhi) {
-  return 1 / (1 + Math.exp(-matchupGlickoG(opponentPhi) * (mu - opponentMu)));
-}
-
-function matchupGlickoVolatility(phi, sigma, delta, variance) {
-  const tau = MATCHUP_GLICKO_TAU;
-  const epsilon = MATCHUP_GLICKO_EPSILON;
-  const a = Math.log(sigma * sigma);
-  const deltaSquared = delta * delta;
-  const objective = x => {
-    const expX = Math.exp(x);
-    const denominator = 2 * (phi * phi + variance + expX) ** 2;
-    return expX * (deltaSquared - phi * phi - variance - expX) / denominator - (x - a) / (tau * tau);
-  };
-
-  let lower = a;
-  let upper;
-  if (deltaSquared > phi * phi + variance) {
-    upper = Math.log(deltaSquared - phi * phi - variance);
-  } else {
-    let step = 1;
-    while (objective(a - step * tau) < 0 && step < 100) step++;
-    upper = a - step * tau;
-  }
-  let fLower = objective(lower);
-  let fUpper = objective(upper);
-  for (let iteration = 0; Math.abs(upper - lower) > epsilon && iteration < 100; iteration++) {
-    const middle = lower + (lower - upper) * fLower / (fUpper - fLower);
-    const fMiddle = objective(middle);
-    if (fMiddle * fUpper <= 0) {
-      lower = upper;
-      fLower = fUpper;
-    } else {
-      fLower /= 2;
-    }
-    upper = middle;
-    fUpper = fMiddle;
-  }
-  const nextVolatility = Math.exp(lower / 2);
-  return Number.isFinite(nextVolatility) ? nextVolatility : sigma;
+function matchupGlickoExpected(playerPoints, opponentPoints, opponentDeviation) {
+  const g = matchupGlickoG(opponentDeviation);
+  return 1 / (1 + 10 ** (-g * (playerPoints - opponentPoints) / 400));
 }
 
 function matchupGlickoUpdate(player, opponent, result) {
   const playerState = matchupGlickoState(player);
   const opponentState = matchupGlickoState(opponent);
-  const mu = (playerState.rating - 5.5) * 200 / MATCHUP_GLICKO_SCALE;
-  const opponentMu = (opponentState.rating - 5.5) * 200 / MATCHUP_GLICKO_SCALE;
-  const phi = playerState.ratingDeviation / MATCHUP_GLICKO_SCALE;
-  const opponentPhi = opponentState.ratingDeviation / MATCHUP_GLICKO_SCALE;
-  const g = matchupGlickoG(opponentPhi);
-  const expected = matchupGlickoExpected(mu, opponentMu, opponentPhi);
-  const variance = 1 / (g * g * expected * (1 - expected));
-  const delta = variance * g * (result - expected);
-  const volatility = matchupGlickoVolatility(phi, playerState.volatility, delta, variance);
-  const preRatingDeviation = Math.sqrt(phi * phi + volatility * volatility);
-  const ratingDeviation = 1 / Math.sqrt(1 / (preRatingDeviation * preRatingDeviation) + 1 / variance);
-  const nextMu = mu + ratingDeviation * ratingDeviation * g * (result - expected);
-  const nextRating = Math.max(1, Math.min(10, 5.5 + nextMu * MATCHUP_GLICKO_SCALE / 200));
-  return {rating: nextRating, ratingDeviation: ratingDeviation * MATCHUP_GLICKO_SCALE, volatility};
+  const playerPoints = 1500 + (playerState.rating - 5.5) * MATCHUP_GLICKO_POINTS_PER_SCORE;
+  const opponentPoints = 1500 + (opponentState.rating - 5.5) * MATCHUP_GLICKO_POINTS_PER_SCORE;
+  const g = matchupGlickoG(opponentState.ratingDeviation);
+  const expected = matchupGlickoExpected(playerPoints, opponentPoints, opponentState.ratingDeviation);
+  const variance = 1 / (MATCHUP_GLICKO_Q ** 2 * g * g * expected * (1 - expected));
+  const updatedDeviation = 1 / Math.sqrt(1 / playerState.ratingDeviation ** 2 + 1 / variance);
+  const updatedPoints = playerPoints + MATCHUP_GLICKO_Q / (1 / playerState.ratingDeviation ** 2 + 1 / variance) * g * (result - expected);
+  const nextRating = Math.max(1, Math.min(10, 5.5 + (updatedPoints - 1500) / MATCHUP_GLICKO_POINTS_PER_SCORE));
+  return {rating: nextRating, ratingDeviation: updatedDeviation};
 }
 
 function matchupOutcome(songs, choice) {
@@ -2585,12 +2539,16 @@ function matchupOutcome(songs, choice) {
   const loser = songs[choice === 0 ? 1 : 0];
   const winnerUpdate = matchupGlickoUpdate(winner, loser, 1);
   const loserUpdate = matchupGlickoUpdate(loser, winner, 0);
-  const roundRating = value => Math.max(1, Math.min(10, Math.round(value * 100) / 100));
-  const winnerRating = roundRating(winnerUpdate.rating);
-  const loserRating = roundRating(loserUpdate.rating);
+  const ratingCents = value => Math.max(100, Math.min(1000, Math.round(value * 100)));
+  const winnerBefore = ratingCents(winner.rating);
+  const loserBefore = ratingCents(loser.rating);
+  const winnerAfter = ratingCents(winnerUpdate.rating);
+  const loserAfter = ratingCents(loserUpdate.rating);
+  const winnerRating = winnerAfter / 100;
+  const loserRating = loserAfter / 100;
   return {
-    increase: Math.round((winnerRating - Number(winner.rating)) * 100) / 100,
-    decrease: Math.round((Number(loser.rating) - loserRating) * 100) / 100,
+    increase: (winnerAfter - winnerBefore) / 100,
+    decrease: (loserBefore - loserAfter) / 100,
     winnerRating,
     loserRating,
     winnerUpdate,
@@ -2599,11 +2557,11 @@ function matchupOutcome(songs, choice) {
 }
 
 function formatMatchupChange(value) {
-  return value.toFixed(2).replace(/0$/, '').replace(/\.$/, '');
+  return value.toFixed(2).replace(/\.?0+$/, '') || '0';
 }
 
 function matchupSongCard(song, choice) {
-  const {increase, decrease} = matchupOutcome(songMatchup.songs, choice);
+  const {increase, decrease} = songMatchup.outcomes[choice];
   const playback = trackPlaybackLink(song.record, song.track);
   return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><div class="matchup-song-title-row"><h2>${escapeHTML(song.name)}</h2><a class="track-play-link" href="${escapeAttr(playback.url)}" target="_self" aria-label="Open ${escapeAttr(song.name)} in ${playback.service}" title="Open in ${playback.service}">▶</a></div><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${formatMatchupChange(increase)} / −${formatMatchupChange(decrease)}</small></button></article>`;
 }
@@ -2614,6 +2572,7 @@ function renderSongMatchup(message = '') {
     container.innerHTML = `<div class="matchup-empty">${escapeHTML(message || 'Rate at least two songs on your shelf to start comparing.')}</div>`;
     return;
   }
+  songMatchup.outcomes = [matchupOutcome(songMatchup.songs, 0), matchupOutcome(songMatchup.songs, 1)];
   const [first, second] = songMatchup.songs;
   container.innerHTML = `${matchupSongCard(first, 0)}<div class="matchup-versus" aria-hidden="true">VS</div>${matchupSongCard(second, 1)}`;
 }
@@ -2665,7 +2624,7 @@ function chooseSongMatchup() {
   renderSongMatchup();
 }
 
-function writeSavedTrackRating(song, rating, matchupCount, ratingDeviation, volatility) {
+function writeSavedTrackRating(song, rating, matchupCount, ratingDeviation) {
   const record = records.find(item => String(item.id) === song.recordId);
   if (!record) return false;
   const edition = releaseEditions(record).find(item => (item.tracks || []).some(track => String(track.id) === song.trackId));
@@ -2676,7 +2635,7 @@ function writeSavedTrackRating(song, rating, matchupCount, ratingDeviation, vola
     track.rating = rating;
     track.matchupCount = matchupCount;
     track.matchupRatingDeviation = ratingDeviation;
-    track.matchupVolatility = volatility;
+    delete track.matchupVolatility;
     return true;
   }
   for (const savedRecord of records) {
@@ -2686,7 +2645,7 @@ function writeSavedTrackRating(song, rating, matchupCount, ratingDeviation, vola
           savedTrack.rating = rating;
           savedTrack.matchupCount = matchupCount;
           savedTrack.matchupRatingDeviation = ratingDeviation;
-          savedTrack.matchupVolatility = volatility;
+          delete savedTrack.matchupVolatility;
         }
       }
     }
@@ -2699,9 +2658,9 @@ function applySongMatchupChoice(choice) {
   const winner = songMatchup.songs[choice];
   const loser = songMatchup.songs[choice === 0 ? 1 : 0];
   if (!winner || !loser) return;
-  const outcome = matchupOutcome(songMatchup.songs, choice);
-  if (writeSavedTrackRating(winner, outcome.winnerRating, winner.matchupCount + 1, outcome.winnerUpdate.ratingDeviation, outcome.winnerUpdate.volatility) &&
-      writeSavedTrackRating(loser, outcome.loserRating, loser.matchupCount + 1, outcome.loserUpdate.ratingDeviation, outcome.loserUpdate.volatility)) {
+  const outcome = songMatchup.outcomes?.[choice] || matchupOutcome(songMatchup.songs, choice);
+  if (writeSavedTrackRating(winner, outcome.winnerRating, winner.matchupCount + 1, outcome.winnerUpdate.ratingDeviation) &&
+      writeSavedTrackRating(loser, outcome.loserRating, loser.matchupCount + 1, outcome.loserUpdate.ratingDeviation)) {
     saveRecords();
     chooseSongMatchup();
   }
@@ -3032,7 +2991,7 @@ function setRating(trackId, rating) {
   const edition = activeReleaseEdition(record);
   const track = (edition.tracks || []).find(item => String(item.id) === String(trackId));
   if (!track) return;
-  writeSavedTrackRating({recordId: String(record.id), trackId: String(track.id)}, rating == null ? null : Number(rating), 0, null, null);
+  writeSavedTrackRating({recordId: String(record.id), trackId: String(track.id)}, rating == null ? null : Number(rating), 0, null);
   saveRecords();
 }
 

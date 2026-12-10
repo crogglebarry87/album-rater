@@ -44,6 +44,7 @@ let reorderMode = false;
 let currentArtist = null;
 let searchMatches = [];
 let searchArtistMatches = [];
+let searchSort = 'relevant';
 let searchTimer = null;
 let searchRequestId = 0;
 let suggestionRequestId = 0;
@@ -552,7 +553,42 @@ function buildSuggestions(albums, artists, query) {
       searchTerm: `${album.collectionName} ${album.artistName}`.trim()
     }))
   ];
-  return matches.sort((a, b) => a.rank - b.rank || a.catalogRank - b.catalogRank).slice(0, 8);
+  return orderSuggestions(matches);
+}
+
+function orderSuggestions(suggestions) {
+  return [...suggestions].sort((a, b) => searchSort === 'popular'
+    ? a.catalogRank - b.catalogRank || (a.kind === b.kind ? 0 : a.kind === 'album' ? -1 : 1)
+    : a.rank - b.rank || a.catalogRank - b.catalogRank);
+}
+
+function orderCatalogResults(items, query, getMatchRank) {
+  return items.map((item, index) => ({item, index, rank: getMatchRank(item, query)}))
+    .sort((a, b) => searchSort === 'popular' ? a.index - b.index : a.rank - b.rank || a.index - b.index)
+    .map(entry => entry.item);
+}
+
+function renderSearchResults(query) {
+  const artists = orderCatalogResults(searchArtistMatches, query, (artist, term) => suggestionMatchRank(artist.artistName, term)).slice(0, 8);
+  const albums = orderCatalogResults(searchMatches, query, (album, term) => Math.min(suggestionMatchRank(album.collectionName, term), suggestionMatchRank(album.artistName, term) + 1)).slice(0, 12);
+  $('#artist-results').innerHTML = artists.map(artistResultMarkup).join('');
+  $('#search-results').innerHTML = albums.map(resultMarkup).join('');
+}
+
+function renderSuggestionOptions() {
+  const options = orderSuggestions(liveSuggestions).slice(0, 8);
+  activeSuggestionIndex = -1;
+  $('#search-suggestion-options').innerHTML = options.length
+    ? options.map(suggestionMarkup).join('')
+    : '<div class="suggestion-status" role="status">No matching suggestions. Press Enter to search.</div>';
+  $('#search-input').removeAttribute('aria-activedescendant');
+}
+
+function setSearchSort(sort) {
+  searchSort = sort === 'popular' ? 'popular' : 'relevant';
+  document.querySelectorAll('.search-sort-select').forEach(select => { select.value = searchSort; });
+  if (searchMatches.length || searchArtistMatches.length) renderSearchResults($('#search-input').value.trim());
+  if (!$('#search-suggestions').hidden && liveSuggestions.length) renderSuggestionOptions();
 }
 
 function suggestionMarkup(suggestion, index) {
@@ -564,8 +600,8 @@ function suggestionMarkup(suggestion, index) {
 }
 
 function showSuggestionStatus(message) {
+  $('#search-suggestion-options').innerHTML = `<div class="suggestion-status" role="status">${escapeHTML(message)}</div>`;
   const panel = $('#search-suggestions');
-  panel.innerHTML = `<div class="suggestion-status">${escapeHTML(message)}</div>`;
   panel.hidden = false;
   $('#search-input').setAttribute('aria-expanded', 'true');
 }
@@ -575,13 +611,13 @@ function hideSearchSuggestions() {
   liveSuggestions = [];
   activeSuggestionIndex = -1;
   $('#search-suggestions').hidden = true;
-  $('#search-suggestions').innerHTML = '';
+  $('#search-suggestion-options').innerHTML = '';
   $('#search-input').setAttribute('aria-expanded', 'false');
   $('#search-input').removeAttribute('aria-activedescendant');
 }
 
 function setActiveSuggestion(index) {
-  const options = $('#search-suggestions').querySelectorAll('[data-suggestion-index]');
+  const options = $('#search-suggestion-options').querySelectorAll('[data-suggestion-index]');
   if (!options.length) return;
   activeSuggestionIndex = (index + options.length) % options.length;
   options.forEach((option, optionIndex) => option.setAttribute('aria-selected', String(optionIndex === activeSuggestionIndex)));
@@ -595,11 +631,8 @@ async function performSuggestions(query, requestId) {
     const [albums, artists] = await Promise.all([searchAlbums(query), searchArtists(query)]);
     if (requestId !== suggestionRequestId || query !== $('#search-input').value.trim()) return;
     liveSuggestions = buildSuggestions(albums, artists, query);
-    activeSuggestionIndex = -1;
     const panel = $('#search-suggestions');
-    panel.innerHTML = liveSuggestions.length
-      ? `<div class="suggestions-heading">TOP MATCHES</div>${liveSuggestions.map(suggestionMarkup).join('')}`
-      : '<div class="suggestion-status">No matching suggestions. Press Enter to search.</div>';
+    renderSuggestionOptions();
     panel.hidden = false;
     $('#search-input').setAttribute('aria-expanded', 'true');
     $('#search-input').removeAttribute('aria-activedescendant');
@@ -680,8 +713,8 @@ async function performSearch(query, requestId) {
     showMessage(summary ? `${summary} found` : 'No matches found. Try another album or artist.');
     $('#artist-results-section').hidden = artists.length === 0;
     $('#records-heading').hidden = albums.length === 0;
-    $('#artist-results').innerHTML = artists.slice(0, 8).map(artistResultMarkup).join('');
-    $('#search-results').innerHTML = albums.slice(0, 12).map(resultMarkup).join('');
+    document.querySelectorAll('.search-sort-select').forEach(select => { select.value = searchSort; });
+    renderSearchResults(query);
   } catch (error) {
     if (requestId === searchRequestId) showMessage(`${error.message} Check your connection or try again later.`, 'error');
   } finally {
@@ -900,8 +933,11 @@ function removeRecord(id) {
 
 $('#search-form').addEventListener('submit', onSearch);
 $('#search-form').addEventListener('click', event => {
-  if (event.target.closest('button')) return;
+  if (event.target.closest('button, select, #search-suggestions')) return;
   $('#search-input').focus();
+});
+document.addEventListener('change', event => {
+  if (event.target.matches('.search-sort-select')) setSearchSort(event.target.value);
 });
 $('#search-input').addEventListener('input', scheduleSearch);
 $('#search-input').addEventListener('keydown', event => {

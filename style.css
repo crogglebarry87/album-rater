@@ -245,7 +245,14 @@ html[data-accent] .search-form:focus-within,html[data-accent] .topbar-search-for
 .topbar-search-form{position:relative;z-index:5}
 .search-suggestions{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:10;max-height:min(68vh,480px);overflow-y:auto;padding:7px;border:1px solid var(--line);border-radius:12px;background:var(--white);color:var(--ink);box-shadow:0 16px 36px #090b0840}
 .search-suggestions[hidden]{display:none}
-.suggestions-heading{padding:8px 9px 7px;color:var(--muted);font:10px var(--mono);letter-spacing:.1em}
+.suggestions-toolbar,.results-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.suggestions-toolbar{padding:5px 9px 8px;color:var(--muted);font:10px var(--mono);letter-spacing:.08em}
+.search-sort-control,.suggestions-toolbar label{display:flex;align-items:center;gap:6px;color:var(--muted);font:10px var(--sans);letter-spacing:normal;white-space:nowrap}
+.search-sort-select{max-width:150px;padding:5px 7px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);font:10px var(--sans);cursor:pointer}
+.results-section-heading{margin-top:15px}
+.results-section-heading .results-subheading{margin-top:0}
+.results-section-heading[hidden]{display:none}
+.suggestion-options{min-width:0}
 .search-form .search-suggestion{width:100%;height:auto;min-height:53px;margin:1px 0;padding:7px 9px;display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:10px;border:0;border-radius:7px;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
 .search-form .search-suggestion:hover,.search-form .search-suggestion[aria-selected="true"],.search-form .search-suggestion:focus-visible{background:color-mix(in srgb,var(--green) 13%,var(--white));outline:0}
 .suggestion-art,.suggestion-artist-mark{width:38px;height:38px;object-fit:cover;border-radius:4px;background:var(--paper)}

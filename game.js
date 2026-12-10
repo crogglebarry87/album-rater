@@ -209,10 +209,18 @@ async function loadAccountShelf(user, forceReload = false) {
   $('#retry-cloud-shelf').hidden = true;
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  let timeout;
+  const timedOut = new Promise(resolve => {
+    timeout = setTimeout(() => {
+      controller.abort();
+      resolve({data: null, error: Object.assign(new Error('The request timed out.'), {name: 'TimeoutError'})});
+    }, 15000);
+  });
   let result;
   try {
-    result = await supabaseClient.from(COLLECTION_TABLE).select('albums, artists').eq('user_id', user.id).abortSignal(controller.signal).maybeSingle();
+    const request = Promise.resolve(supabaseClient.from(COLLECTION_TABLE).select('albums, artists').eq('user_id', user.id)
+      .abortSignal(controller.signal).maybeSingle()).catch(requestError => ({data: null, error: requestError}));
+    result = await Promise.race([request, timedOut]);
   } catch (requestError) {
     result = {data: null, error: requestError};
   } finally {

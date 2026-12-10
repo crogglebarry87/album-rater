@@ -310,6 +310,10 @@ html[data-accent][data-theme="dark"] .album-dialog{color:var(--ink)}
 .shelf-row{min-width:0}
 .shelf-row-heading{display:flex;align-items:center;justify-content:space-between;margin:0 0 11px}
 .shelf-row-title{display:flex;align-items:center;gap:9px}
+.shelf-row-actions{display:flex;align-items:center;gap:8px}
+.shelf-row-sort{display:flex;align-items:center;gap:6px;color:var(--muted);font:10px var(--sans);white-space:nowrap}
+.shelf-row-sort span{font:9px var(--mono);letter-spacing:.08em}
+.shelf-row-sort select{max-width:135px;padding:5px 6px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);font:10px var(--sans);cursor:pointer}
 .shelf-row-heading h3{display:flex;align-items:center;gap:8px;margin:0;font:500 18px var(--serif)}
 .shelf-row-drag-handle{width:25px;height:27px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:3px;background:var(--white);color:var(--green-dark);font:18px/1 var(--sans);cursor:grab;touch-action:none;user-select:none}
 .shelf-row-drag-handle:hover,.shelf-row-drag-handle:focus-visible{border-color:var(--green);background:var(--surface-hover);outline:0}
@@ -332,3 +336,4 @@ html[data-accent][data-theme="dark"] .album-dialog{color:var(--ink)}
 .add-shelf-row-menu button:hover{background:var(--surface-hover);color:var(--green-dark)}
 .add-shelf-row-empty{padding:9px 8px;color:var(--muted);font-size:10px}
 @media(max-width:720px){.shelf-row-cards{gap:11px}.shelf-row-cards .album-card{flex-basis:145px;width:145px}.shelf-row-cards.artist-row-cards .saved-artist-card{flex-basis:225px;width:225px}.shelf-controls{flex-wrap:wrap;justify-content:flex-start!important}.add-shelf-row-menu{right:0}}
+@media(max-width:520px){.shelf-row-heading{align-items:flex-start;gap:8px;flex-wrap:wrap}.shelf-row-actions{width:100%;justify-content:flex-end}.shelf-row-sort select{max-width:155px}}

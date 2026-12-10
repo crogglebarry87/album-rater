@@ -1,7 +1,6 @@
 const STORAGE_KEY = 'side-a-records-v1';
 const ARTIST_STORAGE_KEY = 'side-a-artists-v1';
 const SHELF_ROWS_KEY = 'side-a-shelf-rows-v1';
-const SHELF_SORT_KEY = 'side-a-shelf-sort-v1';
 const THEME_KEY = 'side-a-theme-v1';
 const ACCENT_KEY = 'side-a-accent-v1';
 const ACCENT_THEMES = ['forest', 'ocean', 'berry', 'amber'];
@@ -19,18 +18,14 @@ const SHELF_ROW_TYPES = {
 function loadShelfRows() {
   try {
     const stored = localStorage.getItem(SHELF_ROWS_KEY);
-    if (stored === null) return [{id: 'all-music', type: 'all'}, {id: 'saved-artists', type: 'artists'}];
+    if (stored === null) return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}];
     const parsed = JSON.parse(stored);
-    if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all'}, {id: 'saved-artists', type: 'artists'}];
-    return parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string');
-  } catch { return [{id: 'all-music', type: 'all'}, {id: 'saved-artists', type: 'artists'}]; }
-}
-
-function loadShelfSort() {
-  try {
-    const sort = localStorage.getItem(SHELF_SORT_KEY);
-    return ['recent', 'title', 'artist', 'rating'].includes(sort) ? sort : 'recent';
-  } catch { return 'recent'; }
+    if (!Array.isArray(parsed)) return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}];
+    return parsed.filter(row => row && SHELF_ROW_TYPES[row.type] && typeof row.id === 'string').map(row => ({
+      ...row,
+      sortBy: (row.type === 'artists' ? ['recent', 'title', 'rating'] : ['recent', 'title', 'artist', 'rating']).includes(row.sortBy) ? row.sortBy : 'recent'
+    }));
+  } catch { return [{id: 'all-music', type: 'all', sortBy: 'recent'}, {id: 'saved-artists', type: 'artists', sortBy: 'recent'}]; }
 }
 
 let records = loadRecords();
@@ -38,7 +33,6 @@ let savedArtists = loadSavedArtists();
 let activePage = 'shelf';
 let activeFilter = 'all';
 let shelfRows = loadShelfRows();
-let shelfSort = loadShelfSort();
 let currentRecordId = null;
 let reorderMode = false;
 let currentArtist = null;
@@ -461,14 +455,28 @@ function updateShelfRowMenu() {
 
 function shelfRowMarkup(row, visibleRecords) {
   const definition = SHELF_ROW_TYPES[row.type];
-  const items = row.type === 'artists'
+  let items = row.type === 'artists'
     ? savedArtists
     : row.type === 'all'
       ? visibleRecords
       : visibleRecords.filter(record => String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
+  items = [...items].sort((a, b) => {
+    if (row.sortBy === 'title') return (row.type === 'artists' ? a.artistName : a.title).localeCompare(row.type === 'artists' ? b.artistName : b.title);
+    if (row.sortBy === 'artist') return a.artist.localeCompare(b.artist);
+    if (row.sortBy === 'rating') {
+      const scoreA = row.type === 'artists' ? artistScoreInfo(a).average : scoreInfo(a).average;
+      const scoreB = row.type === 'artists' ? artistScoreInfo(b).average : scoreInfo(b).average;
+      return (scoreB ?? -1) - (scoreA ?? -1);
+    }
+    return (b.addedAt || 0) - (a.addedAt || 0);
+  });
   const cards = row.type === 'artists' ? items.map(savedArtistMarkup).join('') : items.map(recordMarkup).join('');
   const emptyText = row.type === 'all' ? '' : `<div class="shelf-row-empty">${escapeHTML(definition.empty)}</div>`;
-  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}"><div class="shelf-row-heading"><div class="shelf-row-title"><button class="shelf-row-drag-handle" type="button" draggable="true" aria-label="Drag to reorder ${escapeAttr(definition.title)} row" title="Drag to reorder">⠿</button><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3></div><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : ''}">${cards || emptyText}</div></section>`;
+  const sortOption = (value, label) => `<option value="${value}" ${row.sortBy === value ? 'selected' : ''}>${label}</option>`;
+  const sortOptions = row.type === 'artists'
+    ? [sortOption('recent', 'Recently saved'), sortOption('title', 'Artist A–Z'), sortOption('rating', 'Highest rated')].join('')
+    : [sortOption('recent', 'Recently added'), sortOption('title', 'Title A–Z'), sortOption('artist', 'Artist A–Z'), sortOption('rating', 'Highest rated')].join('');
+  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}"><div class="shelf-row-heading"><div class="shelf-row-title"><button class="shelf-row-drag-handle" type="button" draggable="true" aria-label="Drag to reorder ${escapeAttr(definition.title)} row" title="Drag to reorder">⠿</button><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3></div><div class="shelf-row-actions"><label class="shelf-row-sort"><span>ORDER</span><select data-shelf-row-sort aria-label="Sort ${escapeAttr(definition.title)} row">${sortOptions}</select></label><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : ''}">${cards || emptyText}</div></section>`;
 }
 
 function renderShelfRows(visibleRecords) {
@@ -478,7 +486,7 @@ function renderShelfRows(visibleRecords) {
 
 function addShelfRow(type) {
   if (!SHELF_ROW_TYPES[type] || shelfRows.some(row => row.type === type)) return;
-  shelfRows.push({id: `${type}-${Date.now()}`, type});
+  shelfRows.push({id: `${type}-${Date.now()}`, type, sortBy: 'recent'});
   saveShelfRows();
   renderLibrary();
   $('#add-shelf-row-menu').hidden = true;
@@ -838,13 +846,6 @@ function renderLibrary() {
     if (activeFilter === 'unrated') return info.count === 0 || info.count < info.total;
     return true;
   });
-  const sort = shelfSort;
-  visible = [...visible].sort((a, b) => {
-    if (sort === 'title') return a.title.localeCompare(b.title);
-    if (sort === 'artist') return a.artist.localeCompare(b.artist);
-    if (sort === 'rating') return (scoreInfo(b).average ?? -1) - (scoreInfo(a).average ?? -1);
-    return b.addedAt - a.addedAt;
-  });
   $('#shelf-count').textContent = visible.length;
   renderShelfRows(visible);
   renderArtistScores();
@@ -1031,6 +1032,15 @@ $('#shelf-rows').addEventListener('click', event => {
     if (artist) openArtist(artist);
   }
 });
+$('#shelf-rows').addEventListener('change', event => {
+  const select = event.target.closest('[data-shelf-row-sort]');
+  if (!select) return;
+  const row = shelfRows.find(item => item.id === select.closest('[data-shelf-row]').dataset.shelfRow);
+  if (!row) return;
+  row.sortBy = select.value;
+  saveShelfRows();
+  renderLibrary();
+});
 $('#shelf-rows').addEventListener('keydown', event => {
   const handle = event.target.closest('.shelf-row-drag-handle');
   if (handle && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
@@ -1186,12 +1196,6 @@ $('#auth-signout').addEventListener('click', async () => {
   } else {
     $('#auth-dialog').close();
   }
-});
-$('#sort-select').value = shelfSort;
-$('#sort-select').addEventListener('change', event => {
-  shelfSort = event.target.value;
-  try { localStorage.setItem(SHELF_SORT_KEY, shelfSort); } catch {}
-  renderLibrary();
 });
 $('#filter-select').addEventListener('change', event => {
   activeFilter = event.target.value;

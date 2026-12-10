@@ -8,6 +8,7 @@ const DYNAMIC_THEME_KEY = 'side-a-dynamic-theme-v1';
 const LAST_ARTWORK_KEY = 'side-a-last-hovered-artwork-v1';
 const RELEASE_THEME_KEY = 'side-a-release-theme-v1';
 const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
+const COLOR_INTENSITY_KEY = 'side-a-color-intensity-v1';
 const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const EXTRA_ACCENT_THEMES = [
   {id: 'sakura', name: 'Sakura'},
@@ -23,6 +24,7 @@ let selectedReleaseThemeId = loadReleaseThemeId();
 let dynamicThemeBase = null;
 let lastHoveredArtworkUrl = loadLastArtworkUrl();
 let dynamicThemeRequestId = 0;
+let colorIntensity = loadColorIntensity();
 function loadLastArtworkUrl() {
   try { return localStorage.getItem(LAST_ARTWORK_KEY); }
   catch { return null; }
@@ -34,6 +36,14 @@ function loadReleaseThemeId() {
 function loadArtistRatingMode() {
   try { return localStorage.getItem(ARTIST_RATING_KEY) === 'releases' ? 'releases' : 'songs'; }
   catch { return 'songs'; }
+}
+function loadColorIntensity() {
+  try {
+    const storedValue = localStorage.getItem(COLOR_INTENSITY_KEY);
+    if (storedValue === null) return 100;
+    const value = Number(storedValue);
+    return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 100;
+  } catch { return 100; }
 }
 function loadColorTheme() {
   try {
@@ -748,6 +758,7 @@ function applyTheme(theme, persist = true) {
     button.setAttribute('aria-pressed', String(button.dataset.themeMode === normalized));
   });
   $('meta[name="theme-color"]').content = normalized === 'dark' ? '#141713' : '#f5f2eb';
+  applyColorIntensity(colorIntensity, false);
   if (persist) {
     try { localStorage.setItem(THEME_KEY, normalized); } catch { /* The page still changes theme if storage is unavailable. */ }
   }
@@ -760,6 +771,7 @@ function applyAccentTheme(theme, persist = true) {
   dynamicThemeEnabled = normalized === 'dynamic';
   releaseThemeEnabled = normalized === 'release';
   if (!dynamicThemeEnabled && !releaseThemeEnabled) document.documentElement.dataset.accent = normalized;
+  applyColorIntensity(colorIntensity, false);
   document.querySelectorAll('[data-accent-choice]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.accentChoice === normalized));
   });
@@ -833,6 +845,28 @@ function parseCssRgb(value) {
   if (hex) return [0, 2, 4].map(index => parseInt(hex[1].slice(index, index + 2), 16));
   const rgb = value.match(/rgba?\(\s*(\d+)\D+(\d+)\D+(\d+)/i);
   return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
+}
+
+function applyColorIntensity(value = colorIntensity, persist = true) {
+  colorIntensity = Math.max(0, Math.min(100, Number(value) || 0));
+  const root = document.documentElement;
+  const properties = ['--green', '--green-dark', '--orange'];
+  properties.forEach(property => root.style.removeProperty(property));
+  const styles = getComputedStyle(root);
+  for (const property of properties) {
+    const color = parseCssRgb(styles.getPropertyValue(property).trim());
+    if (!color) continue;
+    const gray = Math.round(color[0] * 0.2126 + color[1] * 0.7152 + color[2] * 0.0722);
+    const intensity = colorIntensity / 100;
+    root.style.setProperty(property, `rgb(${color.map(channel => Math.round(gray + (channel - gray) * intensity)).join(' ')})`);
+  }
+  const slider = $('#color-intensity');
+  const output = $('#color-intensity-value');
+  if (slider) slider.value = String(colorIntensity);
+  if (output) output.textContent = `${Math.round(colorIntensity)}%`;
+  if (persist) {
+    try { localStorage.setItem(COLOR_INTENSITY_KEY, String(colorIntensity)); } catch { /* Keep the value for this page view. */ }
+  }
 }
 
 function blendRgb(base, tint, amount) {
@@ -3040,6 +3074,7 @@ $('#settings-panel').addEventListener('click', event => {
   const artistRatingButton = event.target.closest('[data-artist-rating-mode]');
   if (artistRatingButton) applyArtistRatingMode(artistRatingButton.dataset.artistRatingMode);
 });
+$('#color-intensity').addEventListener('input', event => applyColorIntensity(event.target.value));
 $('#release-theme-select').addEventListener('change', event => {
   selectedReleaseThemeId = event.target.value;
   try {

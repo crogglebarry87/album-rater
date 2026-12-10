@@ -443,16 +443,6 @@ function saveShelfRows() {
   try { localStorage.setItem(SHELF_ROWS_KEY, JSON.stringify(shelfRows)); } catch {}
 }
 
-function updateShelfRowMenu() {
-  let available = 0;
-  $('#add-shelf-row-menu').querySelectorAll('[data-add-shelf-row]').forEach(button => {
-    const exists = shelfRows.some(row => row.type === button.dataset.addShelfRow);
-    button.hidden = exists;
-    if (!exists) available++;
-  });
-  $('#add-shelf-row-menu .add-shelf-row-empty').hidden = available > 0;
-}
-
 function shelfRowMarkup(row, visibleRecords) {
   const definition = SHELF_ROW_TYPES[row.type];
   let items = row.type === 'artists'
@@ -481,12 +471,11 @@ function shelfRowMarkup(row, visibleRecords) {
 
 function renderShelfRows(visibleRecords) {
   $('#shelf-rows').innerHTML = shelfRows.map(row => shelfRowMarkup(row, visibleRecords)).join('');
-  updateShelfRowMenu();
 }
 
 function addShelfRow(type) {
-  if (!SHELF_ROW_TYPES[type] || shelfRows.some(row => row.type === type)) return;
-  shelfRows.push({id: `${type}-${Date.now()}`, type, sortBy: 'recent'});
+  if (!SHELF_ROW_TYPES[type]) return;
+  shelfRows.push({id: `${type}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, type, sortBy: 'recent'});
   saveShelfRows();
   renderLibrary();
   $('#add-shelf-row-menu').hidden = true;

@@ -132,6 +132,9 @@ html[data-theme="dark"] .filter-control select{color:#d0d4c8}
 .saved-artist-copy>span{color:#85877e;font-size:10px}
 .saved-artist-copy small{color:var(--green-dark);font:10px var(--mono)}
 .saved-artist-arrow{color:var(--green);font-size:16px}
+.result-open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:0;border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.result-open:hover .result-title{text-decoration:underline}
+.result-open:focus-visible{outline:2px solid var(--green);outline-offset:3px;border-radius:3px}
 .artist-discography-section{min-height:calc(100vh - 160px);padding:36px 0 48px}
 .artist-back{margin-bottom:30px;padding:0;border:0;background:transparent;color:var(--green-dark);font:10px var(--mono);letter-spacing:.08em;cursor:pointer}
 .artist-back:hover{text-decoration:underline}

@@ -656,8 +656,10 @@ function resultMarkup(album) {
   const alreadySaved = records.some(record => record.id === album.collectionId);
   const year = album.releaseDate?.slice(0, 4);
   return `<article class="search-result">
-    <img class="result-art" src="${escapeAttr(artwork(album.artworkUrl100, 160))}" alt="" loading="lazy">
-    <div class="result-info"><div class="result-title">${escapeHTML(album.collectionName)}</div><div class="result-meta">${escapeHTML(album.artistName)} · ${year ? `${escapeHTML(year)} · ` : ''}${releaseType(album)}</div></div>
+    <button class="result-open" type="button" data-open-catalog="${album.collectionId}" aria-label="Open ${escapeAttr(album.collectionName)} by ${escapeAttr(album.artistName)}">
+      <img class="result-art" src="${escapeAttr(artwork(album.artworkUrl100, 160))}" alt="" loading="lazy">
+      <span class="result-info"><span class="result-title">${escapeHTML(album.collectionName)}</span><span class="result-meta">${escapeHTML(album.artistName)} · ${year ? `${escapeHTML(year)} · ` : ''}${releaseType(album)}</span></span>
+    </button>
     <button class="result-add" data-add="${album.collectionId}" ${alreadySaved ? 'disabled' : ''}>${alreadySaved ? 'On shelf' : '+ Add'}</button>
   </article>`;
 }
@@ -992,7 +994,12 @@ document.addEventListener('pointerdown', event => {
 });
 $('#search-results').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
-  if (button) addAlbum(button.dataset.add, button);
+  if (button) { addAlbum(button.dataset.add, button); return; }
+  const openButton = event.target.closest('[data-open-catalog]');
+  if (openButton) {
+    const album = searchMatches.find(item => String(item.collectionId) === openButton.dataset.openCatalog);
+    if (album) openSearchSuggestion({kind: 'album', item: album});
+  }
 });
 $('#artist-results').addEventListener('click', event => {
   const saveButton = event.target.closest('[data-save-artist-id]');

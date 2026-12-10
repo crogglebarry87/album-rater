@@ -588,6 +588,10 @@ function removeRecord(id) {
 }
 
 $('#search-form').addEventListener('submit', onSearch);
+$('#search-form').addEventListener('click', event => {
+  if (event.target.closest('button')) return;
+  $('#search-input').focus();
+});
 $('#search-input').addEventListener('input', scheduleSearch);
 $('#search-results').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');

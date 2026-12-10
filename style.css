@@ -137,3 +137,5 @@ html[data-theme="dark"] .artist-result:hover,html[data-theme="dark"] .artist-res
 html[data-theme="dark"] .artist-result-meta,html[data-theme="dark"] .artist-page-meta{color:#a2a69a}
 html[data-theme="dark"] .artist-back{color:#b6c7aa}
 @media(max-width:720px){.artist-results{grid-template-columns:1fr}.artist-discography-section{padding-top:27px}.artist-back{margin-bottom:25px}.artist-discography-section h1{font-size:35px}.artist-profile-picture{width:82px;height:82px;font-size:29px}.artist-profile-head{gap:16px}}
+.search-form{cursor:text}
+.search-form input{align-self:stretch}

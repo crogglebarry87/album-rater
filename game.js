@@ -412,6 +412,11 @@ function removeRecord(id) {
 
 $('#search-form').addEventListener('submit', onSearch);
 $('#search-input').addEventListener('input', scheduleSearch);
+document.addEventListener('click', event => {
+  document.querySelectorAll('.rating-menu[open]').forEach(menu => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+});
 $('#search-results').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
   if (button) addAlbum(button.dataset.add);

@@ -15,6 +15,9 @@ let searchMatches = [];
 let searchArtistMatches = [];
 let searchTimer = null;
 let searchRequestId = 0;
+let suggestionRequestId = 0;
+let liveSuggestions = [];
+let activeSuggestionIndex = -1;
 let artistRequestId = 0;
 let supabaseClient = null;
 let currentUser = null;
@@ -439,6 +442,87 @@ async function searchArtists(query) {
   return (data.results || []).filter(item => item.artistId && item.artistName);
 }
 
+function suggestionMatchRank(text, query) {
+  const normalizedText = normalizeArtistName(text);
+  const normalizedQuery = normalizeArtistName(query);
+  if (!normalizedText || !normalizedQuery) return 4;
+  if (normalizedText === normalizedQuery) return 0;
+  if (normalizedText.startsWith(normalizedQuery)) return 1;
+  if (String(text).toLowerCase().split(/\s+/).some(word => normalizeArtistName(word).startsWith(normalizedQuery))) return 2;
+  if (normalizedText.includes(normalizedQuery)) return 3;
+  return 4;
+}
+
+function buildSuggestions(albums, artists, query) {
+  const matches = [
+    ...artists.slice(0, 10).map((artist, index) => ({
+      kind: 'artist', item: artist, rank: suggestionMatchRank(artist.artistName, query), catalogRank: index,
+      title: artist.artistName, detail: artist.primaryGenreName || 'Artist', searchTerm: artist.artistName
+    })),
+    ...albums.slice(0, 16).map((album, index) => ({
+      kind: 'album', item: album,
+      rank: Math.min(suggestionMatchRank(album.collectionName, query), suggestionMatchRank(album.artistName, query) + 1),
+      catalogRank: index, title: album.collectionName,
+      detail: `${album.artistName} · ${releaseType(album)}`,
+      searchTerm: `${album.collectionName} ${album.artistName}`.trim()
+    }))
+  ];
+  return matches.sort((a, b) => a.rank - b.rank || a.catalogRank - b.catalogRank).slice(0, 8);
+}
+
+function suggestionMarkup(suggestion, index) {
+  const art = suggestion.kind === 'album'
+    ? `<img class="suggestion-art" src="${escapeAttr(artwork(suggestion.item.artworkUrl100, 100))}" alt="" loading="lazy">`
+    : `<span class="suggestion-artist-mark" aria-hidden="true">${escapeHTML([...suggestion.title][0] || '♫')}</span>`;
+  const kind = suggestion.kind === 'artist' ? 'ARTIST' : releaseType(suggestion.item);
+  return `<button class="search-suggestion" id="search-suggestion-${index}" type="button" role="option" aria-selected="false" data-suggestion-index="${index}" data-search-term="${escapeAttr(suggestion.searchTerm)}">${art}<span class="suggestion-copy"><strong>${escapeHTML(suggestion.title)}</strong><span>${escapeHTML(suggestion.detail)}</span></span><span class="suggestion-kind">${escapeHTML(kind)}</span></button>`;
+}
+
+function showSuggestionStatus(message) {
+  const panel = $('#search-suggestions');
+  panel.innerHTML = `<div class="suggestion-status">${escapeHTML(message)}</div>`;
+  panel.hidden = false;
+  $('#search-input').setAttribute('aria-expanded', 'true');
+}
+
+function hideSearchSuggestions() {
+  suggestionRequestId++;
+  liveSuggestions = [];
+  activeSuggestionIndex = -1;
+  $('#search-suggestions').hidden = true;
+  $('#search-suggestions').innerHTML = '';
+  $('#search-input').setAttribute('aria-expanded', 'false');
+  $('#search-input').removeAttribute('aria-activedescendant');
+}
+
+function setActiveSuggestion(index) {
+  const options = $('#search-suggestions').querySelectorAll('[data-suggestion-index]');
+  if (!options.length) return;
+  activeSuggestionIndex = (index + options.length) % options.length;
+  options.forEach((option, optionIndex) => option.setAttribute('aria-selected', String(optionIndex === activeSuggestionIndex)));
+  const activeOption = options[activeSuggestionIndex];
+  $('#search-input').setAttribute('aria-activedescendant', activeOption.id);
+  activeOption.scrollIntoView({block: 'nearest'});
+}
+
+async function performSuggestions(query, requestId) {
+  try {
+    const [albums, artists] = await Promise.all([searchAlbums(query), searchArtists(query)]);
+    if (requestId !== suggestionRequestId || query !== $('#search-input').value.trim()) return;
+    liveSuggestions = buildSuggestions(albums, artists, query);
+    activeSuggestionIndex = -1;
+    const panel = $('#search-suggestions');
+    panel.innerHTML = liveSuggestions.length
+      ? `<div class="suggestions-heading">TOP MATCHES</div>${liveSuggestions.map(suggestionMarkup).join('')}`
+      : '<div class="suggestion-status">No matching suggestions. Press Enter to search.</div>';
+    panel.hidden = false;
+    $('#search-input').setAttribute('aria-expanded', 'true');
+    $('#search-input').removeAttribute('aria-activedescendant');
+  } catch {
+    if (requestId === suggestionRequestId) showSuggestionStatus('Suggestions unavailable. Press Enter to search.');
+  }
+}
+
 function normalizeArtistName(name) {
   return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
@@ -525,26 +609,22 @@ async function performSearch(query, requestId) {
 
 function scheduleSearch() {
   clearTimeout(searchTimer);
-  if (activePage !== 'discover') setPage('discover');
+  searchRequestId++;
   const button = $('#search-button');
   button.disabled = false;
   button.querySelector('span').textContent = 'Search';
   const query = $('#search-input').value.trim();
-  const requestId = ++searchRequestId;
-  searchMatches = [];
-  searchArtistMatches = [];
-  $('#search-results').innerHTML = '';
-  $('#artist-results').innerHTML = '';
-  $('#artist-results-section').hidden = true;
-  $('#records-heading').hidden = true;
-  if (!query) { showMessage(''); return; }
-  if (query.length < 2) { showMessage('Type at least 2 characters to search.'); return; }
-  searchTimer = setTimeout(() => performSearch(query, requestId), 300);
+  hideSearchSuggestions();
+  if (query.length < 2) return;
+  const requestId = ++suggestionRequestId;
+  showSuggestionStatus('Finding popular matches…');
+  searchTimer = setTimeout(() => performSuggestions(query, requestId), 250);
 }
 
 function onSearch(event) {
   event.preventDefault();
   clearTimeout(searchTimer);
+  hideSearchSuggestions();
   const query = $('#search-input').value.trim();
   if (activePage !== 'discover') setPage('discover');
   if (!query) { showMessage('Type an album or artist to get started.'); return; }
@@ -729,6 +809,32 @@ $('#search-form').addEventListener('click', event => {
   $('#search-input').focus();
 });
 $('#search-input').addEventListener('input', scheduleSearch);
+$('#search-input').addEventListener('keydown', event => {
+  if ($('#search-suggestions').hidden) return;
+  if (event.key === 'ArrowDown' && liveSuggestions.length) {
+    event.preventDefault();
+    setActiveSuggestion(activeSuggestionIndex + 1);
+  } else if (event.key === 'ArrowUp' && liveSuggestions.length) {
+    event.preventDefault();
+    setActiveSuggestion(activeSuggestionIndex < 0 ? liveSuggestions.length - 1 : activeSuggestionIndex - 1);
+  } else if (event.key === 'Enter' && activeSuggestionIndex >= 0) {
+    const suggestion = liveSuggestions[activeSuggestionIndex];
+    if (suggestion) $('#search-input').value = suggestion.searchTerm;
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    hideSearchSuggestions();
+  }
+});
+$('#search-suggestions').addEventListener('click', event => {
+  const option = event.target.closest('[data-suggestion-index]');
+  if (!option) return;
+  $('#search-input').value = option.dataset.searchTerm;
+  hideSearchSuggestions();
+  $('#search-input').focus();
+});
+document.addEventListener('pointerdown', event => {
+  if (!$('#search-suggestions').hidden && !$('#search-form').contains(event.target)) hideSearchSuggestions();
+});
 $('#search-results').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
   if (button) addAlbum(button.dataset.add, button);

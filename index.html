@@ -32,8 +32,9 @@
         <div class="crumb"><span>SIDE A</span><span class="crumb-slash">/</span><strong id="view-name">Record shelf</strong></div>
         <form class="search-form topbar-search-form" id="search-form">
           <span class="search-symbol" aria-hidden="true">⌕</span>
-          <input id="search-input" type="search" placeholder="Search albums and artists" autocomplete="off" aria-label="Search albums and artists">
+          <input id="search-input" type="search" placeholder="Search albums and artists" autocomplete="off" aria-label="Search albums and artists" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false">
           <button type="submit" id="search-button"><span>Search</span><b>↗</b></button>
+          <div class="search-suggestions" id="search-suggestions" role="listbox" aria-label="Popular search suggestions" hidden></div>
         </form>
         <div class="topbar-actions"><div class="topbar-note"><span class="status-dot"></span> YOUR PERSONAL LISTENING LOG</div><button class="account-button" id="account-button" type="button">Sign in</button><div class="settings-wrap"><button class="settings-toggle" id="settings-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings-panel"><span class="settings-icon" aria-hidden="true">⚙</span><span>Settings</span></button><section class="settings-panel" id="settings-panel" role="dialog" aria-label="Appearance settings" hidden>
           <div class="settings-panel-head"><div><h2>Settings</h2><p>Make Side A feel like yours.</p></div><button class="settings-close" id="settings-close" type="button" aria-label="Close settings">×</button></div>
@@ -66,7 +67,7 @@
 
       <section class="search-section" aria-label="Search music">
         <div class="section-heading"><div><span class="section-kicker">START A NEW LIST</span><h2>Find a record</h2></div><span class="step-note">01 <i>—</i> SEARCH</span></div>
-        <div class="search-hint">Albums, EPs, singles, and artists appear as you type in the header search.</div>
+        <div class="search-hint">Start typing in the header for suggestions. Press Enter to see all matching results.</div>
         <div id="search-message" class="search-message" aria-live="polite"></div>
         <div class="artist-results-section" id="artist-results-section" hidden><div class="results-subheading">ARTISTS</div><div class="artist-results" id="artist-results"></div></div>
         <div class="results-subheading records-subheading" id="records-heading" hidden>ALBUMS, EPs &amp; SINGLES</div>

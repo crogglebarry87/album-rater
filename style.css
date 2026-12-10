@@ -238,3 +238,16 @@ html[data-accent] .artist-result-arrow,html[data-accent] .saved-artist-arrow{col
 html[data-accent][data-theme="dark"] .nav-item.active{background:color-mix(in srgb,var(--green-dark) 25%,var(--paper));color:var(--green)}
 html[data-accent][data-theme="dark"] .artist-result:hover,html[data-accent][data-theme="dark"] .artist-result:focus-within,html[data-accent][data-theme="dark"] .saved-artist-card:hover,html[data-accent][data-theme="dark"] .saved-artist-card:focus-visible{background:color-mix(in srgb,var(--green-dark) 28%,var(--paper))}
 html[data-accent] .search-form:focus-within,html[data-accent] .topbar-search-form:focus-within{border-color:var(--green);box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 13%,transparent)}
+.topbar-search-form{position:relative;z-index:5}
+.search-suggestions{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:10;max-height:min(68vh,480px);overflow-y:auto;padding:7px;border:1px solid var(--line);border-radius:12px;background:var(--white);color:var(--ink);box-shadow:0 16px 36px #090b0840}
+.search-suggestions[hidden]{display:none}
+.suggestions-heading{padding:8px 9px 7px;color:var(--muted);font:10px var(--mono);letter-spacing:.1em}
+.search-form .search-suggestion{width:100%;height:auto;min-height:53px;margin:1px 0;padding:7px 9px;display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:10px;border:0;border-radius:7px;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.search-form .search-suggestion:hover,.search-form .search-suggestion[aria-selected="true"],.search-form .search-suggestion:focus-visible{background:color-mix(in srgb,var(--green) 13%,var(--white));outline:0}
+.suggestion-art,.suggestion-artist-mark{width:38px;height:38px;object-fit:cover;border-radius:4px;background:var(--paper)}
+.suggestion-artist-mark{display:grid;place-items:center;border-radius:50%;background:linear-gradient(145deg,var(--green),var(--green-dark));color:var(--paper);font:500 17px var(--serif);text-transform:uppercase}
+.suggestion-copy{min-width:0;display:grid;gap:4px}
+.suggestion-copy strong{overflow:hidden;color:var(--ink);font:500 12px var(--sans);text-overflow:ellipsis;white-space:nowrap}
+.suggestion-copy>span{overflow:hidden;color:var(--muted);font:10px var(--sans);text-overflow:ellipsis;white-space:nowrap}
+.suggestion-kind{padding-left:8px;color:var(--muted);font:10px var(--mono);letter-spacing:.04em;white-space:nowrap}
+.suggestion-status{padding:16px 10px;color:var(--muted);font:11px var(--sans)}

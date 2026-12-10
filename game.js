@@ -2311,7 +2311,7 @@ function applySongMatchupChoice(choice) {
 }
 
 async function openArtist(artistOrId, returnPage = activePage) {
-  const artist = typeof artistOrId === 'object'
+  let artist = typeof artistOrId === 'object'
     ? artistOrId
     : searchArtistMatches.find(item => String(item.artistId) === String(artistOrId));
   if (!artist?.artistId || !artist.artistName) return;

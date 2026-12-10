@@ -96,3 +96,5 @@ html[data-theme="dark"] .auth-signout{color:#e4947e;border-color:#895d4c}
 html[data-theme="dark"] .password-toggle{color:#b4c6a8}
 /* Keep small interface labels readable without shrinking display headings. */
 .side-label,.topbar-note,.eyebrow,.section-kicker,.step-note,.search-hint,.result-meta,.result-add,.sort-control>span,.library-heading h2 span,.card-type,.card-progress-label,.page-footer,.detail-kicker,.detail-score span,.track-heading,.track-num,.detail-actions span,.auth-kicker,.auth-field,.nav-count,.disc-label{font-size:10px!important}
+.topbar{position:sticky;top:0;z-index:3;background:var(--paper)}
+@media(max-width:720px){.topbar{top:58px}}

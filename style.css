@@ -36,6 +36,8 @@ html[data-theme="dark"] .empty-illustration{color:#a8ba9d}
 html[data-theme="dark"] .album-dialog{background:#191d17;border-color:#363c32;color:#eceee5}
 html[data-theme="dark"] .dialog-close{color:#c1c5b9}
 html[data-theme="dark"] .detail-kicker,html[data-theme="dark"] .detail-copy p,html[data-theme="dark"] .detail-score span,html[data-theme="dark"] .track-heading,html[data-theme="dark"] .track-num,html[data-theme="dark"] .detail-actions span,html[data-theme="dark"] .no-tracks{color:#a1a698}
+.detail-artist-link{padding:0;border:0;background:transparent;color:var(--green-dark);font:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--green) 45%,transparent);text-underline-offset:2px;cursor:pointer}
+.detail-artist-link:hover,.detail-artist-link:focus-visible{color:var(--green);outline-color:var(--green)}
 html[data-theme="dark"] .detail-head,html[data-theme="dark"] .track-row{border-color:#343a31}
 html[data-theme="dark"] .detail-art{background:#242a22}
 html[data-theme="dark"] .remove-button{color:#e4947e}

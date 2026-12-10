@@ -1230,6 +1230,26 @@ async function openArtist(artistOrId, returnPage = activePage) {
   }
 }
 
+async function openDetailArtist(button) {
+  const record = records.find(item => String(item.id) === String(currentRecordId));
+  if (!record) return;
+  let artist = record.artistId
+    ? savedArtists.find(item => String(item.artistId) === String(record.artistId)) || {artistId: record.artistId, artistName: record.artist}
+    : savedArtists.find(item => normalizeArtistName(item.artistName) === normalizeArtistName(record.artist));
+  if (!artist?.artistId) {
+    button.disabled = true;
+    try {
+      const matches = await searchArtists(record.artist);
+      artist = matches.find(item => normalizeArtistName(item.artistName) === normalizeArtistName(record.artist)) || matches[0];
+    } catch {}
+    button.disabled = false;
+  }
+  if (!artist?.artistId) return;
+  const returnPage = activePage === 'artist' ? artistReturnPage : activePage;
+  $('#album-dialog').close();
+  openArtist(artist, returnPage);
+}
+
 function detailMarkup(record) {
   const info = scoreInfo(record);
   const tracks = [...(record.tracks || [])].sort((a, b) => a.number - b.number);
@@ -1244,6 +1264,13 @@ function renderDetail(id) {
   if (!record) return;
   currentRecordId = record.id;
   $('#dialog-content').innerHTML = detailMarkup(record);
+  const artistLine = $('.detail-copy p', $('#dialog-content'));
+  const artistLink = document.createElement('button');
+  artistLink.type = 'button';
+  artistLink.className = 'detail-artist-link';
+  artistLink.dataset.detailArtistId = record.artistId || '';
+  artistLink.textContent = record.artist;
+  artistLine.replaceChildren(artistLink, document.createTextNode(` · ${(record.tracks || []).length} tracks`));
 }
 
 function openRecord(id) {
@@ -1437,6 +1464,8 @@ $('#shelf-rows').addEventListener('dragend', () => {
   if (draggingRow) renderLibrary();
 });
 $('#dialog-content').addEventListener('click', event => {
+  const artistLink = event.target.closest('[data-detail-artist-id]');
+  if (artistLink) { openDetailArtist(artistLink); return; }
   const reorderToggle = event.target.closest('[data-track-reorder]');
   if (reorderToggle) {
     reorderMode = !reorderMode;

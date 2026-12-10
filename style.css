@@ -522,6 +522,7 @@ html[data-theme="dark"] .remove-button.add-record-button{color:var(--green)}
 .detail-actions{flex-wrap:wrap;gap:10px}
 .share-release-button{padding:7px 10px;border:1px solid var(--line);border-radius:4px;background:var(--surface-raised);color:var(--ink);font:10px var(--sans);cursor:pointer}
 .share-release-button:hover{border-color:var(--green);color:var(--green-dark)}
-.share-release-status{min-height:14px;margin:7px 0 0;color:var(--muted);font:9px var(--mono);text-align:right}
+.detail-share-control{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px}
+.share-release-status{min-height:14px;margin:0;color:var(--muted);font:9px var(--mono);text-align:left}
 .shared-rating-byline{margin-top:7px;color:var(--muted);font:10px var(--mono)}
 .account-settings-section>p{margin:5px 0 9px;color:var(--muted);font-size:10px;line-height:1.45}

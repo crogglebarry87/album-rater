@@ -2209,12 +2209,15 @@ function renderDetail(id) {
   shareButton.className = 'share-release-button';
   shareButton.dataset.shareRelease = '';
   shareButton.textContent = 'Share ratings';
-  detailActions.append(shareButton);
+  const shareControl = document.createElement('div');
+  shareControl.className = 'detail-share-control';
+  shareControl.append(shareButton);
   const shareStatus = document.createElement('p');
   shareStatus.className = 'share-release-status';
   shareStatus.id = 'share-release-status';
   shareStatus.setAttribute('aria-live', 'polite');
-  detailActions.after(shareStatus);
+  shareControl.append(shareStatus);
+  $('.detail-score', $('#dialog-content')).after(shareControl);
   const editions = releaseEditions(record);
   if (editions.length > 1) {
     const toggle = document.createElement('div');

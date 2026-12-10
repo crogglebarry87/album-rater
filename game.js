@@ -71,6 +71,7 @@ let shelfPointerDrag = null;
 let suppressShelfClick = false;
 let artistRatingMode = loadArtistRatingMode();
 let currentRecordId = null;
+let currentPreviewRecord = null;
 let currentEditionId = null;
 let editionLookupRequestId = 0;
 let reorderMode = false;
@@ -1310,8 +1311,12 @@ async function openSearchSuggestion(suggestion) {
     openRecord(savedRecord.id);
     return;
   }
-  const record = await addAlbum(album.collectionId);
-  if (record) openRecord(record.id);
+  try {
+    const record = await buildAlbumRecord(album.collectionId);
+    if (record) openRecord(record.id, record);
+  } catch (error) {
+    showMessage(`Couldn't load this record's tracks. ${error.message}`, 'error');
+  }
 }
 
 function visibleSuggestions() {
@@ -1320,23 +1325,11 @@ function visibleSuggestions() {
 
 async function addAlbum(collectionId, sourceButton = null) {
   if (records.some(record => String(record.id) === String(collectionId))) return records.find(record => String(record.id) === String(collectionId));
-  const album = searchMatches.find(item => String(item.collectionId) === String(collectionId));
-  if (!album) return;
   const button = sourceButton || $(`[data-add="${collectionId}"]`);
   if (button) { button.disabled = true; button.textContent = 'Adding…'; }
   try {
-    const tracks = await lookupTracks(collectionId);
-    const record = {
-      id: album.collectionId,
-      title: album.collectionName,
-      artist: album.artistName,
-      artistId: album.artistId || album.collectionArtistId || null,
-      artwork: artwork(album.artworkUrl100, 600),
-      year: album.releaseDate?.slice(0, 4) || '',
-      type: releaseType(album),
-      addedAt: Date.now(),
-      tracks
-    };
+    const record = await buildAlbumRecord(collectionId);
+    if (!record) throw new Error('The release could not be found.');
     records.unshift(record);
     saveRecords();
     showMessage(`Added “${record.title}” to your shelf.`);
@@ -1349,6 +1342,23 @@ async function addAlbum(collectionId, sourceButton = null) {
     if (activePage === 'artist') $('#artist-message').textContent = message;
     else showMessage(message, 'error');
   }
+}
+
+async function buildAlbumRecord(collectionId) {
+  const album = searchMatches.find(item => String(item.collectionId) === String(collectionId));
+  if (!album) return null;
+  const tracks = await lookupTracks(collectionId);
+  return {
+    id: album.collectionId,
+    title: album.collectionName,
+    artist: album.artistName,
+    artistId: album.artistId || album.collectionArtistId || null,
+    artwork: artwork(album.artworkUrl100, 600),
+    year: album.releaseDate?.slice(0, 4) || '',
+    type: releaseType(album),
+    addedAt: Date.now(),
+    tracks
+  };
 }
 
 function recordMarkup(record) {
@@ -1443,7 +1453,7 @@ async function openArtist(artistOrId, returnPage = activePage) {
 }
 
 async function openDetailArtist(button) {
-  const record = records.find(item => String(item.id) === String(currentRecordId));
+  const record = currentDetailRecord();
   if (!record) return;
   let artist = record.artistId
     ? savedArtists.find(item => String(item.artistId) === String(record.artistId)) || {artistId: record.artistId, artistName: record.artist}
@@ -1465,14 +1475,23 @@ async function openDetailArtist(button) {
 function detailMarkup(record) {
   const info = scoreInfo(record);
   const tracks = [...(record.tracks || [])].sort((a, b) => a.number - b.number);
+  const shelfRecordId = currentRecordId ?? record.id;
+  const isOnShelf = records.some(item => String(item.id) === String(shelfRecordId));
+  const rateAttrs = isOnShelf ? '' : ' disabled';
   return `<div class="detail-head">${record.artwork ? `<img class="detail-art" src="${escapeAttr(artwork(record.artwork, 320))}" alt="${escapeAttr(record.title)} cover">` : '<div class="detail-art album-fallback">A</div>'}
     <div class="detail-copy"><div class="detail-kicker">${escapeHTML(record.type || 'ALBUM / EP')} ${record.year ? `· ${escapeHTML(record.year)}` : ''}</div><h2>${escapeHTML(record.title)}</h2><p>${escapeHTML(record.artist)} · ${tracks.length} tracks</p><div class="detail-score"><strong>${formatAverage(info.average)}</strong><span>/ 10${info.count ? ` · ${info.count} of ${info.total} rated` : ' · no tracks rated yet'}</span></div></div></div>
-    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><div class="track-heading-actions"><span>TYPE SCORE · 1–10</span><button class="track-reorder-toggle" type="button" data-track-reorder aria-pressed="${reorderMode}">${reorderMode ? 'Done' : 'Reorder tracks'}</button></div></div><div class="track-list${reorderMode ? ' is-reordering' : ''}">${tracks.map((track, index) => `<div class="track-row" data-track-row-id="${track.id}"><div class="track-order-controls"><span class="track-drag-handle" draggable="${reorderMode}" tabindex="${reorderMode ? '0' : '-1'}" role="button" aria-roledescription="drag handle" aria-label="Drag ${escapeAttr(track.name)} to reorder">⠿</span></div><span class="track-num">${String(index + 1).padStart(2, '0')}${reorderMode ? `<small class="track-num-original" title="Original track number">${String(track.originalNumber ?? track.number).padStart(2, '0')}</small>` : ''}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="rating-entry"><input class="rating-number" data-rating-input="${track.id}" type="number" min="1" max="10" step="1" inputmode="decimal" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10, up to two decimal places; arrows change by 1"></div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
-    <div class="detail-actions"><span>AVERAGE USES TRACKS YOU’VE RATED</span><button class="remove-button" data-remove="${record.id}">Remove from shelf</button></div>`;
+    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><div class="track-heading-actions"><span>TYPE SCORE · 1–10</span><button class="track-reorder-toggle" type="button" data-track-reorder aria-pressed="${reorderMode}"${rateAttrs}>${reorderMode ? 'Done' : 'Reorder tracks'}</button></div></div><div class="track-list${reorderMode ? ' is-reordering' : ''}">${tracks.map((track, index) => `<div class="track-row" data-track-row-id="${track.id}"><div class="track-order-controls"><span class="track-drag-handle" draggable="${reorderMode && isOnShelf}" tabindex="${reorderMode && isOnShelf ? '0' : '-1'}" role="button" aria-roledescription="drag handle" aria-label="Drag ${escapeAttr(track.name)} to reorder">⠿</span></div><span class="track-num">${String(index + 1).padStart(2, '0')}${reorderMode ? `<small class="track-num-original" title="Original track number">${String(track.originalNumber ?? track.number).padStart(2, '0')}</small>` : ''}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="rating-entry"><input class="rating-number" data-rating-input="${track.id}" type="number" min="1" max="10" step="1" inputmode="decimal" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10, up to two decimal places; arrows change by 1"${rateAttrs}></div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
+    <div class="detail-actions"><span>${isOnShelf ? 'AVERAGE USES TRACKS YOU’VE RATED' : 'ADD TO SHELF TO RATE TRACKS'}</span><button class="remove-button${isOnShelf ? '' : ' add-record-button'}" data-shelf-toggle="${shelfRecordId}">${isOnShelf ? 'Remove from shelf' : 'Add to shelf'}</button></div>`;
+}
+
+function currentDetailRecord() {
+  return records.find(item => String(item.id) === String(currentRecordId)) ||
+    (String(currentPreviewRecord?.id) === String(currentRecordId) ? currentPreviewRecord : null);
 }
 
 function renderDetail(id) {
-  const record = records.find(item => String(item.id) === String(id));
+  const record = records.find(item => String(item.id) === String(id)) ||
+    (String(currentPreviewRecord?.id) === String(id) ? currentPreviewRecord : null);
   if (!record) return;
   currentRecordId = record.id;
   const edition = activeReleaseEdition(record);
@@ -1505,12 +1524,13 @@ function renderDetail(id) {
   artistLine.replaceChildren(artistLink, document.createTextNode(` · ${(record.tracks || []).length} tracks`));
 }
 
-function openRecord(id) {
+function openRecord(id, previewRecord = null) {
   reorderMode = false;
+  currentPreviewRecord = records.some(record => String(record.id) === String(id)) ? null : previewRecord;
   currentEditionId = String(id);
   renderDetail(id);
   $('#album-dialog').showModal();
-  const record = records.find(item => String(item.id) === String(id));
+  const record = currentDetailRecord();
   if (record) discoverRelatedEdition(record);
 }
 
@@ -1613,12 +1633,15 @@ function setRating(trackId, rating) {
   saveRecords();
 }
 
-function removeRecord(id) {
+function toggleRecordShelf(id) {
   const record = records.find(item => String(item.id) === String(id));
-  if (!record) return;
-  records = records.filter(item => String(item.id) !== String(id));
-  currentRecordId = null;
-  $('#album-dialog').close();
+  if (record) {
+    records = records.filter(item => String(item.id) !== String(id));
+    currentPreviewRecord = record;
+  } else if (String(currentPreviewRecord?.id) === String(id)) {
+    records.unshift(currentPreviewRecord);
+    currentPreviewRecord = null;
+  } else return;
   saveRecords();
 }
 
@@ -1683,7 +1706,12 @@ $('#artist-save-button').addEventListener('click', () => {
 });
 $('#artist-discography').addEventListener('click', event => {
   const button = event.target.closest('[data-add]');
-  if (button) addAlbum(button.dataset.add, button);
+  if (button) { addAlbum(button.dataset.add, button); return; }
+  const openButton = event.target.closest('[data-open-catalog]');
+  if (openButton) {
+    const album = searchMatches.find(item => String(item.collectionId) === openButton.dataset.openCatalog);
+    if (album) openSearchSuggestion({kind: 'album', item: album});
+  }
 });
 $('#shelf-rows').addEventListener('click', event => {
   if (suppressShelfClick) { event.preventDefault(); event.stopPropagation(); return; }
@@ -1835,8 +1863,8 @@ $('#dialog-content').addEventListener('click', event => {
     renderDetail(currentRecordId);
     return;
   }
-  const remove = event.target.closest('[data-remove]');
-  if (remove) removeRecord(remove.dataset.remove);
+  const shelfToggle = event.target.closest('[data-shelf-toggle]');
+  if (shelfToggle) toggleRecordShelf(shelfToggle.dataset.shelfToggle);
 });
 $('#dialog-content').addEventListener('dragstart', event => {
   const handle = event.target.closest('.track-drag-handle[draggable="true"]');
@@ -1886,7 +1914,7 @@ $('#dialog-close').addEventListener('click', () => $('#album-dialog').close());
 $('#album-dialog').addEventListener('click', event => {
   if (event.target === $('#album-dialog')) $('#album-dialog').close();
 });
-$('#album-dialog').addEventListener('close', () => { currentRecordId = null; currentEditionId = null; editionLookupRequestId++; reorderMode = false; });
+$('#album-dialog').addEventListener('close', () => { currentRecordId = null; currentPreviewRecord = null; currentEditionId = null; editionLookupRequestId++; reorderMode = false; });
 $('#account-button').addEventListener('click', () => {
   authMessage('');
   updateAuthUI();

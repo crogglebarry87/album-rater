@@ -5,8 +5,8 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 ## Features
 
 - Search for albums and artists using live suggestions or the full results page. Results can be sorted by relevance or approximate popularity.
-- Select a release suggestion to open its track ratings without leaving the current page. Search results also have a separate Add button. Artist suggestions open the artist's discography, where releases can be browsed and added.
-- Save albums, EPs, singles, and artists to your shelf. Click an artist name in a release's rating window to open their profile.
+- Select a release suggestion or search result to preview its tracks without adding it to your shelf. The release window's Add to shelf/Remove from shelf button toggles its saved state; search results also have a separate Add button. Artist suggestions open the artist's discography, where releases can be previewed or explicitly added.
+- Save albums, EPs, singles, and artists to your shelf. Track rating and reordering are available for releases on your shelf. Click an artist name in a release's rating window to open their profile.
 - Rate tracks from 1 to 10 with up to two decimal places. Release averages use rated tracks only. Track order can be customized; original track numbers remain visible while reordering.
 - When the catalog has matching standard and deluxe/expanded album or EP editions, switch between them in the rating window. Ratings for matching song titles carry across editions.
 - Choose whether artist averages weigh every rated song equally or each rated release equally.

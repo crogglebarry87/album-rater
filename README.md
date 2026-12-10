@@ -5,7 +5,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 ## Features
 
 - Search for albums and artists using live suggestions or the full results page. Results can be sorted by relevance or approximate popularity.
-- Choose iTunes, Spotify, or Apple Music as the catalog in My account. The choice syncs to the account; iTunes works without catalog credentials, while Spotify and Apple Music require the site owner to configure their server-side API credentials.
+- Choose iTunes, Spotify, or Apple Music as the catalog in Settings. The choice syncs to the account; iTunes works without catalog credentials, while Spotify and Apple Music require the site owner to configure their server-side API credentials.
 - Dropdown choice controls can be searched by typing, including shelf filters, row sorting, theme release selection, chart type, and Stats artist/release choices.
 - Select a release suggestion or search result to preview its tracks without adding it to your shelf. The release window's Add to shelf/Remove from shelf button toggles its saved state; search results also have a separate Add button. Artist suggestions open the artist's discography, where releases can be previewed or explicitly added.
 - Save albums, EPs, singles, and artists to your shelf. Track rating and reordering are available for releases on your shelf. Click an artist name in a release's rating window to open their profile.
@@ -21,7 +21,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - When signed in, shelf layout, filters, row order, sort choices, and custom item order sync to the account; otherwise they stay in this browser.
 - Use the Record shelf and Find music pages in the sidebar. Find music shows popular releases and artists before the first search. Artist profiles return to the shelf or Find Music page they came from.
 - Choose dark or light appearance and a Forest, Ocean, Berry, Amber, Sakura, Lavender, Teal, Slate, Dynamic, or Release art color theme in Settings. Adjust color intensity from grayscale to full color. Dynamic follows the last album, EP, or single you hovered over. Release art lets you choose a saved release and keeps the page tinted to its cover colors, while preserving the selected light or dark appearance.
-- Create an account with a unique username and choose a music catalog to sync records, artists, ratings, and shelf rows across devices. Sign in with either your username or email. Existing users can change their catalog or username in My account. Change your password or delete your account in account settings; request a reset link from the sign-in screen.
+- Create an account with a unique username and choose a music catalog to sync records, artists, ratings, and shelf rows across devices. Sign in with either your username or email. Open Account settings from Settings to change your username or password, or delete your account; request a reset link from the sign-in screen.
 - Without an account, the shelf stays in browser storage. If the cloud shelf cannot be loaded, use Retry in account settings to try again.
 
 EP labels are inferred from track count (six tracks or fewer), so some short albums may be labeled as EPs.

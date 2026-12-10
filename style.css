@@ -51,10 +51,6 @@ html[data-theme="dark"] .remove-button{color:#e4947e}
 html[data-theme="dark"] .rating-number{border-color:#41483d;background:#20251e;color:#eef0e7}
 html[data-theme="dark"] .rating-number:focus{border-color:#9caf91;box-shadow:0 0 0 2px #a8ba9d22}
 html[data-theme="dark"] .rating-number::placeholder{color:#92998b}
-.account-button{height:30px;padding:0 10px;border:1px solid #454b40;border-radius:4px;background:#20251e;color:#d8ddcf;font:10px var(--sans);cursor:pointer;white-space:nowrap}
-.account-button:hover{border-color:#91a486;color:#fff}
-html[data-theme="light"] .account-button{background:#fbfaf7;border-color:#deddd4;color:#53594f}
-html[data-theme="light"] .account-button:hover{border-color:#829179}
 .auth-dialog{width:min(420px,calc(100vw - 32px));padding:0;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);box-shadow:0 24px 80px #090b084a}
 .auth-dialog::backdrop{background:#11150fc7;backdrop-filter:blur(4px)}
 .auth-card{position:relative;padding:35px 34px 30px}
@@ -90,7 +86,7 @@ html[data-theme="dark"] .auth-field select{border-color:#41483d;background:#2025
 html[data-theme="dark"] .auth-field input::placeholder{color:#81887b}
 html[data-theme="dark"] .auth-message.success,html[data-theme="dark"] .auth-switch{color:#adc1a1}
 html[data-theme="dark"] .auth-signout{color:#e4947e;border-color:#895d4c}
-@media(max-width:390px){.topbar-actions{gap:6px}.account-button{padding:0 7px;font-size:9px}}
+@media(max-width:390px){.topbar-actions{gap:6px}}
 .password-input-wrap{position:relative;width:100%}
 .password-input-wrap input{width:100%;padding-right:43px}
 .password-toggle{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:31px;height:31px;padding:6px;display:grid;place-items:center;border:0;border-radius:3px;background:transparent;color:var(--green-dark);cursor:pointer}
@@ -228,6 +224,10 @@ html[data-theme="light"] .settings-toggle:hover,html[data-theme="light"] .settin
 .settings-close:hover{background:var(--white);color:var(--ink)}
 .settings-group{min-width:0;margin:17px 0 0;padding:13px 0 0;border:0;border-top:1px solid var(--line)}
 .settings-group legend{padding:0;color:var(--muted);font:10px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.settings-catalog-field{display:grid;gap:5px;margin-top:8px;color:var(--muted);font:9px var(--mono);letter-spacing:.04em}
+.settings-catalog-field select{width:100%;height:34px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);font:11px var(--sans);letter-spacing:normal}
+.settings-account-button{width:100%;height:36px;margin-top:16px;border:1px solid var(--line);border-radius:4px;background:var(--surface-raised);color:var(--ink);font:11px var(--sans);text-align:left;padding:0 10px;cursor:pointer}
+.settings-account-button:hover{border-color:var(--green);color:var(--green-dark)}
 .appearance-options{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:7px}
 .appearance-option{height:37px;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);font:11px var(--sans);cursor:pointer}
 .appearance-option[aria-pressed="true"]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green);color:var(--green-dark)}
@@ -366,7 +366,7 @@ html[data-accent] .result-art,html[data-accent] .album-art-wrap,html[data-accent
 html[data-accent] .album-dialog{background:var(--paper);border-color:var(--line)}
 html[data-accent] .nav-item:hover{background:var(--surface-hover)}
 html[data-accent] .search-form .search-suggestion:hover,html[data-accent] .search-form .search-suggestion[aria-selected="true"],html[data-accent] .search-form .search-suggestion:focus-visible{background:var(--surface-hover)}
-html[data-accent] .settings-toggle,html[data-accent] .account-button{background:var(--surface-raised);border-color:var(--line)}
+html[data-accent] .settings-toggle{background:var(--surface-raised);border-color:var(--line)}
 html[data-accent] .album-fallback{background:linear-gradient(145deg,color-mix(in srgb,var(--green) 38%,var(--surface-art)),color-mix(in srgb,var(--green-dark) 45%,var(--surface-art)))}
 html[data-accent][data-theme="dark"] .search-form,html[data-accent][data-theme="dark"] .topbar-search-form{border-color:var(--line)}
 html[data-accent][data-theme="dark"] .rating-number,html[data-accent][data-theme="dark"] .auth-field input{background:var(--surface-input);border-color:var(--line)}

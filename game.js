@@ -377,7 +377,7 @@ function updateAuthUI() {
   $('#auth-email').autocomplete = authMode === 'signup' ? 'email' : 'username';
   $('#auth-identifier-label').childNodes[0].textContent = authMode === 'signup' ? 'Email' : 'Username or email';
   $('#auth-email').placeholder = authMode === 'signup' ? 'you@example.com' : 'Username or email';
-  $('#account-button').textContent = signedIn ? 'My account' : 'Sign in';
+  $('#catalog-provider').value = normalizeCatalogProvider(catalogProvider);
   if (passwordRecoveryMode) {
     $('#auth-title').textContent = 'Reset your password';
     $('#auth-description').textContent = 'Choose a new password for your account.';
@@ -386,7 +386,6 @@ function updateAuthUI() {
     $('#auth-description').textContent = 'Your records and saved artists are connected to this account.';
     $('#auth-email-display').textContent = currentUser.email || 'Signed in';
     $('#account-username').value = String(currentUser.user_metadata?.username || '');
-    $('#catalog-provider').value = normalizeCatalogProvider(currentUser.user_metadata?.catalog_provider || catalogProvider);
   } else if (configured) {
     $('#auth-title').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
     $('#auth-description').textContent = authMode === 'signup' ? 'Create an account to keep your shelf and ratings across devices.' : 'Sign in to keep your shelf and ratings with your account.';
@@ -1818,7 +1817,7 @@ async function copyReleaseShareLink() {
   if (!record) return;
   const username = String(currentUser?.user_metadata?.username || '').toLowerCase();
   if (currentUser && !USERNAME_PATTERN.test(username)) {
-    $('#share-release-status').textContent = 'Set a username in My account before sharing ratings.';
+    $('#share-release-status').textContent = 'Set a username in Account settings before sharing ratings.';
     return;
   }
   const url = shareReleaseUrl(record);
@@ -3215,7 +3214,8 @@ $('#album-dialog').addEventListener('click', event => {
   if (event.target === $('#album-dialog')) $('#album-dialog').close();
 });
 $('#album-dialog').addEventListener('close', () => { currentRecordId = null; currentPreviewRecord = null; currentSharedRelease = false; currentSharedBy = ''; currentEditionId = null; editionLookupRequestId++; reorderMode = false; });
-$('#account-button').addEventListener('click', () => {
+$('#account-settings-button').addEventListener('click', () => {
+  setSettingsOpen(false);
   authMessage('');
   updateAuthUI();
   $('#auth-dialog').showModal();

@@ -14,6 +14,7 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 - Change your account password or permanently delete your account from account settings; deletion requires typing the confirmation phrase.
 - Save singles, EPs, and albums to your shelf.
 - Add or remove horizontal shelf rows for all music, albums, EPs, singles, or artists; your row layout stays in this browser.
+- Drag shelf rows by their grip handle to change their order; the order is saved in this browser. You can also focus a handle and press the arrow keys to move a row.
 - Use separate Record shelf and Find music pages from the sidebar; the shelf opens by default.
 - Rate each track from 1 to 10 with up to two decimal places; the rating arrows change by 1. Clear a score by deleting the number.
 - Drag tracks into a new order from the album rating window; the custom order is saved with the album.

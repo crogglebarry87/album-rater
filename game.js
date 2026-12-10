@@ -468,7 +468,7 @@ function shelfRowMarkup(row, visibleRecords) {
       : visibleRecords.filter(record => String(record.type || 'ALBUM').toLowerCase() === row.type.slice(0, -1));
   const cards = row.type === 'artists' ? items.map(savedArtistMarkup).join('') : items.map(recordMarkup).join('');
   const emptyText = row.type === 'all' ? '' : `<div class="shelf-row-empty">${escapeHTML(definition.empty)}</div>`;
-  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}"><div class="shelf-row-heading"><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : ''}">${cards || emptyText}</div></section>`;
+  return `<section class="shelf-row" data-shelf-row="${escapeAttr(row.id)}"><div class="shelf-row-heading"><div class="shelf-row-title"><button class="shelf-row-drag-handle" type="button" draggable="true" aria-label="Drag to reorder ${escapeAttr(definition.title)} row" title="Drag to reorder">⠿</button><h3>${escapeHTML(definition.title)} <span>${items.length}</span></h3></div><button class="shelf-row-remove" type="button" data-remove-shelf-row="${escapeAttr(row.id)}" aria-label="Remove ${escapeAttr(definition.title)} row">Remove row</button></div><div class="shelf-row-cards${row.type === 'artists' ? ' artist-row-cards' : ''}">${cards || emptyText}</div></section>`;
 }
 
 function renderShelfRows(visibleRecords) {
@@ -1001,9 +1001,55 @@ $('#shelf-rows').addEventListener('click', event => {
   }
 });
 $('#shelf-rows').addEventListener('keydown', event => {
+  const handle = event.target.closest('.shelf-row-drag-handle');
+  if (handle && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+    event.preventDefault();
+    const section = handle.closest('[data-shelf-row]');
+    const index = shelfRows.findIndex(row => row.id === section.dataset.shelfRow);
+    const nextIndex = index + (event.key === 'ArrowUp' ? -1 : 1);
+    if (nextIndex >= 0 && nextIndex < shelfRows.length) {
+      const [row] = shelfRows.splice(index, 1);
+      shelfRows.splice(nextIndex, 0, row);
+      saveShelfRows();
+      renderLibrary();
+      $(`[data-shelf-row="${CSS.escape(row.id)}"] .shelf-row-drag-handle`).focus();
+    }
+    return;
+  }
   if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('[data-open]')) {
     event.preventDefault(); openRecord(event.target.dataset.open);
   }
+});
+$('#shelf-rows').addEventListener('dragstart', event => {
+  const handle = event.target.closest('.shelf-row-drag-handle');
+  if (!handle) return;
+  const row = handle.closest('[data-shelf-row]');
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', row.dataset.shelfRow);
+  row.classList.add('is-dragging');
+});
+$('#shelf-rows').addEventListener('dragover', event => {
+  const targetRow = event.target.closest('[data-shelf-row]');
+  const draggingRow = $('#shelf-rows .shelf-row.is-dragging');
+  if (!targetRow || !draggingRow || targetRow === draggingRow) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  const bounds = targetRow.getBoundingClientRect();
+  const placeAfter = event.clientY > bounds.top + bounds.height / 2;
+  targetRow.parentElement.insertBefore(draggingRow, placeAfter ? targetRow.nextElementSibling : targetRow);
+});
+$('#shelf-rows').addEventListener('drop', event => {
+  if (!event.target.closest('[data-shelf-row]')) return;
+  event.preventDefault();
+  const rowOrder = [...$('#shelf-rows').querySelectorAll('[data-shelf-row]')].map(row => row.dataset.shelfRow);
+  const rowsById = new Map(shelfRows.map(row => [row.id, row]));
+  shelfRows = rowOrder.map(id => rowsById.get(id)).filter(Boolean);
+  saveShelfRows();
+  renderLibrary();
+});
+$('#shelf-rows').addEventListener('dragend', () => {
+  const draggingRow = $('#shelf-rows .shelf-row.is-dragging');
+  if (draggingRow) renderLibrary();
 });
 $('#dialog-content').addEventListener('click', event => {
   const reorderToggle = event.target.closest('[data-track-reorder]');

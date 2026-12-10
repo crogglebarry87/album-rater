@@ -251,3 +251,13 @@ html[data-accent] .search-form:focus-within,html[data-accent] .topbar-search-for
 .suggestion-copy>span{overflow:hidden;color:var(--muted);font:10px var(--sans);text-overflow:ellipsis;white-space:nowrap}
 .suggestion-kind{padding-left:8px;color:var(--muted);font:10px var(--mono);letter-spacing:.04em;white-space:nowrap}
 .suggestion-status{padding:16px 10px;color:var(--muted);font:11px var(--sans)}
+.track-heading-actions{display:flex;align-items:center;gap:12px}
+.track-reorder-toggle{padding:5px 8px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--green-dark);font:10px var(--sans);cursor:pointer}
+.track-reorder-toggle:hover,.track-reorder-toggle[aria-pressed="true"]{border-color:var(--green);background:color-mix(in srgb,var(--green) 13%,var(--white))}
+.track-order-controls{display:none;align-items:center;gap:3px}
+.track-list.is-reordering .track-row{grid-template-columns:38px 27px minmax(0,1fr) 165px}
+.track-list.is-reordering .track-order-controls{display:flex}
+.track-order-controls button{width:17px;height:23px;padding:0;border:1px solid var(--line);border-radius:3px;background:var(--white);color:var(--green-dark);font:12px var(--sans);line-height:1;cursor:pointer}
+.track-order-controls button:disabled{opacity:.35;cursor:default}
+.track-order-controls button:not(:disabled):hover{border-color:var(--green);background:color-mix(in srgb,var(--green) 13%,var(--white))}
+@media(max-width:720px){.track-list.is-reordering .track-row{grid-template-columns:34px 22px minmax(0,1fr) 125px;gap:5px}.track-heading-actions{gap:7px}.track-order-controls{gap:2px}.track-order-controls button{width:15px}}

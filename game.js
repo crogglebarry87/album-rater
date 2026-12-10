@@ -10,6 +10,7 @@ let savedArtists = loadSavedArtists();
 let activePage = 'shelf';
 let activeFilter = 'all';
 let currentRecordId = null;
+let reorderMode = false;
 let currentArtist = null;
 let searchMatches = [];
 let searchArtistMatches = [];
@@ -769,7 +770,7 @@ function detailMarkup(record) {
   const tracks = [...(record.tracks || [])].sort((a, b) => a.number - b.number);
   return `<div class="detail-head">${record.artwork ? `<img class="detail-art" src="${escapeAttr(artwork(record.artwork, 320))}" alt="${escapeAttr(record.title)} cover">` : '<div class="detail-art album-fallback">A</div>'}
     <div class="detail-copy"><div class="detail-kicker">${escapeHTML(record.type || 'ALBUM / EP')} ${record.year ? `· ${escapeHTML(record.year)}` : ''}</div><h2>${escapeHTML(record.title)}</h2><p>${escapeHTML(record.artist)} · ${tracks.length} tracks</p><div class="detail-score"><strong>${formatAverage(info.average)}</strong><span>/ 10${info.count ? ` · ${info.count} of ${info.total} rated` : ' · no tracks rated yet'}</span></div></div></div>
-    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><span>TYPE SCORE · 1–10</span></div><div class="track-list">${tracks.map((track, index) => `<div class="track-row"><span class="track-num">${String(index + 1).padStart(2, '0')}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="rating-entry"><input class="rating-number" data-rating-input="${track.id}" type="number" min="1" max="10" step="1" inputmode="decimal" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10, up to two decimal places; arrows change by 1"></div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
+    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><div class="track-heading-actions"><span>TYPE SCORE · 1–10</span><button class="track-reorder-toggle" type="button" data-track-reorder aria-pressed="${reorderMode}">${reorderMode ? 'Done' : '↕ Reorder'}</button></div></div><div class="track-list${reorderMode ? ' is-reordering' : ''}">${tracks.map((track, index) => `<div class="track-row"><div class="track-order-controls"><button type="button" data-track-move="up" data-track-id="${track.id}" aria-label="Move ${escapeAttr(track.name)} up" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-track-move="down" data-track-id="${track.id}" aria-label="Move ${escapeAttr(track.name)} down" ${index === tracks.length - 1 ? 'disabled' : ''}>↓</button></div><span class="track-num">${String(index + 1).padStart(2, '0')}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="rating-entry"><input class="rating-number" data-rating-input="${track.id}" type="number" min="1" max="10" step="1" inputmode="decimal" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10, up to two decimal places; arrows change by 1"></div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
     <div class="detail-actions"><span>AVERAGE USES TRACKS YOU’VE RATED</span><button class="remove-button" data-remove="${record.id}">Remove from shelf</button></div>`;
 }
 
@@ -781,8 +782,22 @@ function renderDetail(id) {
 }
 
 function openRecord(id) {
+  reorderMode = false;
   renderDetail(id);
   $('#album-dialog').showModal();
+}
+
+function moveTrack(trackId, direction) {
+  const record = records.find(item => String(item.id) === String(currentRecordId));
+  if (!record) return;
+  const tracks = [...(record.tracks || [])].sort((a, b) => a.number - b.number);
+  const index = tracks.findIndex(track => String(track.id) === String(trackId));
+  const targetIndex = index + (direction === 'up' ? -1 : 1);
+  if (index < 0 || targetIndex < 0 || targetIndex >= tracks.length) return;
+  [tracks[index], tracks[targetIndex]] = [tracks[targetIndex], tracks[index]];
+  record.tracks = tracks.map((track, order) => ({...track, number: order + 1}));
+  reorderMode = true;
+  saveRecords();
 }
 
 function setRating(trackId, rating) {
@@ -874,6 +889,17 @@ $('#album-grid').addEventListener('keydown', event => {
   }
 });
 $('#dialog-content').addEventListener('click', event => {
+  const reorderToggle = event.target.closest('[data-track-reorder]');
+  if (reorderToggle) {
+    reorderMode = !reorderMode;
+    renderDetail(currentRecordId);
+    return;
+  }
+  const moveButton = event.target.closest('[data-track-move]');
+  if (moveButton) {
+    moveTrack(moveButton.dataset.trackId, moveButton.dataset.trackMove);
+    return;
+  }
   const remove = event.target.closest('[data-remove]');
   if (remove) removeRecord(remove.dataset.remove);
 });
@@ -897,7 +923,7 @@ $('#dialog-close').addEventListener('click', () => $('#album-dialog').close());
 $('#album-dialog').addEventListener('click', event => {
   if (event.target === $('#album-dialog')) $('#album-dialog').close();
 });
-$('#album-dialog').addEventListener('close', () => { currentRecordId = null; });
+$('#album-dialog').addEventListener('close', () => { currentRecordId = null; reorderMode = false; });
 $('#account-button').addEventListener('click', () => {
   authMessage('');
   updateAuthUI();

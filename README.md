@@ -37,6 +37,8 @@ The account system uses Supabase email and password authentication, with each us
 
 The publishable key is intended for browser use; never put a Supabase secret or service-role key in this file. The row policies keep each account's collection private. When a new cloud collection is created, existing browser-only records and artists initialize it; local shelf rows initialize the cloud row settings when the account has none yet. Without Supabase configuration, the site continues to work with browser-only storage.
 
+If account settings reports `column side_a_collections.shelf_rows does not exist`, run the updated `supabase-setup.sql` in the Supabase SQL Editor. Until that migration is applied, records and saved artists can still sync, but shelf row layout and sorting preferences remain local to the browser.
+
 ## Deploy on Render
 
 This repository includes a `render.yaml` Blueprint for a Render Static Site. In Render, choose **New > Blueprint**, connect this Git repository, and apply the `side-a` service. Render builds the site files into `dist/` and publishes that folder. The service is configured to deploy from `main`.

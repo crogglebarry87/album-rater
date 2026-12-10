@@ -83,6 +83,7 @@ let passwordRecoveryMode = false;
 let activeStorageKey = STORAGE_KEY;
 let activeArtistStorageKey = ARTIST_STORAGE_KEY;
 let cloudSaveQueue = Promise.resolve();
+let cloudShelfRowsSupported = true;
 let authMode = 'signin';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -140,9 +141,11 @@ function saveCloudRecords(userId, albums = records, artists = savedArtists) {
     $('#account-sync-status').textContent = 'Saving your shelf…';
     const controller = new AbortController();
     let timeout;
-    const request = Promise.resolve(supabaseClient.from(COLLECTION_TABLE)
-      .upsert({user_id: userId, albums: snapshot, artists: artistSnapshot, shelf_rows: shelfRowsSnapshot, updated_at: new Date().toISOString()}, {onConflict: 'user_id'})
-      .abortSignal(controller.signal));
+    const payload = {user_id: userId, albums: snapshot, artists: artistSnapshot, updated_at: new Date().toISOString()};
+    if (cloudShelfRowsSupported) payload.shelf_rows = shelfRowsSnapshot;
+    const makeRequest = () => Promise.resolve(supabaseClient.from(COLLECTION_TABLE)
+      .upsert(payload, {onConflict: 'user_id'}).abortSignal(controller.signal));
+    let request = makeRequest();
     const timedOut = new Promise((_, reject) => {
       timeout = setTimeout(() => {
         controller.abort();
@@ -152,13 +155,20 @@ function saveCloudRecords(userId, albums = records, artists = savedArtists) {
     let result;
     try {
       result = await Promise.race([request, timedOut]);
+      if (result.error && cloudShelfRowsSupported && isMissingShelfRowsColumn(result.error)) {
+        cloudShelfRowsSupported = false;
+        delete payload.shelf_rows;
+        result = await Promise.race([makeRequest(), timedOut]);
+      }
     } finally {
       clearTimeout(timeout);
     }
     const {error} = result;
     if (error) throw error;
     if (currentUser?.id === userId) {
-      $('#account-sync-status').textContent = 'Your shelf is synced to your account.';
+      $('#account-sync-status').textContent = cloudShelfRowsSupported
+        ? 'Your shelf is synced to your account.'
+        : 'Your records are synced. Run the updated Supabase setup SQL to sync shelf rows.';
       $('#retry-cloud-shelf').hidden = true;
     }
   }).catch(error => {
@@ -193,6 +203,11 @@ function accountMessage(selector, message, kind = '') {
   const node = $(selector);
   node.textContent = message;
   node.className = `auth-message ${kind}`;
+}
+
+function isMissingShelfRowsColumn(error) {
+  const message = `${error?.message || ''} ${error?.details || ''}`;
+  return /shelf_rows/i.test(message) && /(column|schema cache|does not exist|could not find)/i.test(message);
 }
 
 function resetPasswordVisibility() {
@@ -274,6 +289,12 @@ async function loadAccountShelf(user, forceReload = false) {
     const request = Promise.resolve(supabaseClient.from(COLLECTION_TABLE).select('albums, artists, shelf_rows').eq('user_id', user.id)
       .abortSignal(controller.signal).maybeSingle()).catch(requestError => ({data: null, error: requestError}));
     result = await Promise.race([request, timedOut]);
+    if (result.error && isMissingShelfRowsColumn(result.error)) {
+      cloudShelfRowsSupported = false;
+      const legacyRequest = Promise.resolve(supabaseClient.from(COLLECTION_TABLE).select('albums, artists').eq('user_id', user.id)
+        .abortSignal(controller.signal).maybeSingle()).catch(requestError => ({data: null, error: requestError}));
+      result = await Promise.race([legacyRequest, timedOut]);
+    }
   } catch (requestError) {
     result = {data: null, error: requestError};
   } finally {
@@ -297,7 +318,9 @@ async function loadAccountShelf(user, forceReload = false) {
     records = data.albums;
     savedArtists = Array.isArray(data.artists) ? data.artists : [];
     if (Array.isArray(data.shelf_rows)) shelfRows = normalizeShelfRows(data.shelf_rows);
-    $('#account-sync-status').textContent = 'Your shelf is synced to your account.';
+    $('#account-sync-status').textContent = cloudShelfRowsSupported
+      ? 'Your shelf is synced to your account.'
+      : 'Your records are synced. Run the updated Supabase setup SQL to sync shelf rows.';
   } else {
     records = cachedRecords.length ? cachedRecords : guestRecords;
     savedArtists = cachedArtists.length ? cachedArtists : guestArtistList;

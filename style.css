@@ -271,6 +271,8 @@ html[data-accent] .search-form:focus-within,html[data-accent] .topbar-search-for
 .track-order-controls{display:none;align-items:center;gap:3px}
 .track-list.is-reordering .track-row{grid-template-columns:38px 27px minmax(0,1fr) 165px}
 .track-list.is-reordering .track-order-controls{display:flex}
+.track-num-original{display:inline-block;margin-left:3px;color:#74786e;font-size:8px!important;font-weight:700}
+html[data-theme="dark"] .track-num-original{color:#70796c}
 .track-drag-handle{width:25px;height:28px;display:grid;place-items:center;border:1px solid var(--line);border-radius:3px;background:var(--white);color:var(--green-dark);font:18px/1 var(--sans);cursor:grab;touch-action:none;user-select:none}
 .track-drag-handle:hover,.track-drag-handle:focus-visible{border-color:var(--green);background:var(--surface-hover);outline:0}
 .track-drag-handle:active{cursor:grabbing}

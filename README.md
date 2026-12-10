@@ -21,6 +21,7 @@ Side A is a personal record shelf for finding albums and EPs, rating their songs
 - Use separate Record shelf and Find music pages from the sidebar; the shelf opens by default.
 - Rate each track from 1 to 10 with up to two decimal places; the rating arrows change by 1. Clear a score by deleting the number.
 - Drag tracks into a new order from the album rating window; the custom order is saved with the album.
+- While reordering tracks, see each track's original catalog number beside its current position.
 - Close the album or account dialog by clicking outside it.
 - Show or hide your password while signing in or creating an account.
 - See the average of the tracks you have rated so far; unrated tracks are not included.

@@ -88,7 +88,10 @@ function requestCatalog(url) {
 function loadRecords(key = STORAGE_KEY) {
   try {
     const value = JSON.parse(localStorage.getItem(key) || '[]');
-    return Array.isArray(value) ? value : [];
+    return Array.isArray(value) ? value.map(record => ({
+      ...record,
+      tracks: (record.tracks || []).map(track => ({...track, originalNumber: track.originalNumber ?? track.number}))
+    })) : [];
   } catch { return []; }
 }
 
@@ -567,7 +570,7 @@ function escapeAttr(value) { return escapeHTML(value).replace(/`/g, '&#96;'); }
 async function lookupTracks(collectionId) {
   const url = `${API}/lookup?id=${encodeURIComponent(collectionId)}&entity=song&limit=200`;
   const data = await requestCatalog(url);
-  return (data.results || []).filter(item => item.wrapperType === 'track' && item.kind === 'song').map(item => ({id: item.trackId, name: item.trackName, artist: item.artistName, rating: null, number: item.trackNumber || 0}));
+  return (data.results || []).filter(item => item.wrapperType === 'track' && item.kind === 'song').map(item => ({id: item.trackId, name: item.trackName, artist: item.artistName, rating: null, number: item.trackNumber || 0, originalNumber: item.trackNumber || 0}));
 }
 
 async function searchAlbums(query) {
@@ -960,7 +963,7 @@ function detailMarkup(record) {
   const tracks = [...(record.tracks || [])].sort((a, b) => a.number - b.number);
   return `<div class="detail-head">${record.artwork ? `<img class="detail-art" src="${escapeAttr(artwork(record.artwork, 320))}" alt="${escapeAttr(record.title)} cover">` : '<div class="detail-art album-fallback">A</div>'}
     <div class="detail-copy"><div class="detail-kicker">${escapeHTML(record.type || 'ALBUM / EP')} ${record.year ? `· ${escapeHTML(record.year)}` : ''}</div><h2>${escapeHTML(record.title)}</h2><p>${escapeHTML(record.artist)} · ${tracks.length} tracks</p><div class="detail-score"><strong>${formatAverage(info.average)}</strong><span>/ 10${info.count ? ` · ${info.count} of ${info.total} rated` : ' · no tracks rated yet'}</span></div></div></div>
-    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><div class="track-heading-actions"><span>TYPE SCORE · 1–10</span><button class="track-reorder-toggle" type="button" data-track-reorder aria-pressed="${reorderMode}">${reorderMode ? 'Done' : 'Reorder tracks'}</button></div></div><div class="track-list${reorderMode ? ' is-reordering' : ''}">${tracks.map((track, index) => `<div class="track-row" data-track-row-id="${track.id}"><div class="track-order-controls"><span class="track-drag-handle" draggable="${reorderMode}" tabindex="${reorderMode ? '0' : '-1'}" role="button" aria-roledescription="drag handle" aria-label="Drag ${escapeAttr(track.name)} to reorder">⠿</span></div><span class="track-num">${String(index + 1).padStart(2, '0')}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="rating-entry"><input class="rating-number" data-rating-input="${track.id}" type="number" min="1" max="10" step="1" inputmode="decimal" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10, up to two decimal places; arrows change by 1"></div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
+    ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><div class="track-heading-actions"><span>TYPE SCORE · 1–10</span><button class="track-reorder-toggle" type="button" data-track-reorder aria-pressed="${reorderMode}">${reorderMode ? 'Done' : 'Reorder tracks'}</button></div></div><div class="track-list${reorderMode ? ' is-reordering' : ''}">${tracks.map((track, index) => `<div class="track-row" data-track-row-id="${track.id}"><div class="track-order-controls"><span class="track-drag-handle" draggable="${reorderMode}" tabindex="${reorderMode ? '0' : '-1'}" role="button" aria-roledescription="drag handle" aria-label="Drag ${escapeAttr(track.name)} to reorder">⠿</span></div><span class="track-num">${String(index + 1).padStart(2, '0')}${reorderMode ? `<small class="track-num-original" title="Original track number">${String(track.originalNumber ?? track.number).padStart(2, '0')}</small>` : ''}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><div class="rating-entry"><input class="rating-number" data-rating-input="${track.id}" type="number" min="1" max="10" step="1" inputmode="decimal" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10, up to two decimal places; arrows change by 1"></div></div>`).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
     <div class="detail-actions"><span>AVERAGE USES TRACKS YOU’VE RATED</span><button class="remove-button" data-remove="${record.id}">Remove from shelf</button></div>`;
 }
 
@@ -983,7 +986,7 @@ function saveTrackOrder(trackIds) {
   const tracksById = new Map((record.tracks || []).map(track => [String(track.id), track]));
   const orderedTracks = trackIds.map(id => tracksById.get(String(id))).filter(Boolean);
   if (orderedTracks.length !== tracksById.size) return;
-  record.tracks = orderedTracks.map((track, order) => ({...track, number: order + 1}));
+  record.tracks = orderedTracks.map((track, order) => ({...track, originalNumber: track.originalNumber ?? track.number, number: order + 1}));
   reorderMode = true;
   saveRecords();
 }

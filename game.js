@@ -496,6 +496,7 @@ function updateAuthUI() {
   $('#auth-config-note').hidden = configured;
   $('#auth-form-panel').hidden = !configured || signedIn || passwordRecoveryMode;
   $('#auth-signed-in').hidden = !signedIn || passwordRecoveryMode;
+  $('#settings-account-guest').hidden = signedIn && !passwordRecoveryMode;
   $('#auth-recovery-panel').hidden = !passwordRecoveryMode;
   $('#auth-switch').hidden = !configured || signedIn || passwordRecoveryMode;
   $('#password-reset-button').hidden = authMode !== 'signin';
@@ -976,7 +977,8 @@ async function deleteAccount() {
     } catch {}
     const {error: signOutError} = await supabaseClient.auth.signOut({scope: 'local'});
     await handleAuthSession(null);
-    $('#auth-dialog').close();
+    if ($('#auth-dialog').open) $('#auth-dialog').close();
+    setSettingsOpen(false, true);
     if (signOutError) setAccountSyncStatus('Account deleted. Reload this page to finish signing out.');
   } catch (error) {
     accountMessage('#delete-account-message', error.message || 'Could not delete your account.', 'error');
@@ -1231,10 +1233,26 @@ function applyArtistRatingMode(mode, persist = true) {
 function setSettingsOpen(open, returnFocus = false) {
   const panel = $('#settings-panel');
   const toggle = $('#settings-toggle');
-  panel.hidden = !open;
+  if (open && !panel.open) panel.showModal();
+  else if (!open && panel.open) panel.close();
   toggle.setAttribute('aria-expanded', String(open));
-  if (open) $('#settings-close').focus();
+  if (open) {
+    setSettingsPage(document.querySelector('.settings-nav-item.active')?.dataset.settingsTab || 'appearance');
+    document.querySelector('.settings-nav-item.active')?.focus();
+  }
   else if (returnFocus) toggle.focus();
+}
+
+function setSettingsPage(page) {
+  const selected = document.querySelector(`[data-settings-page="${page}"]`);
+  if (!selected) return;
+  document.querySelectorAll('[data-settings-page]').forEach(section => { section.hidden = section !== selected; });
+  document.querySelectorAll('[data-settings-tab]').forEach(button => {
+    const active = button.dataset.settingsTab === page;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
 }
 
 let searchSelectSequence = 0;
@@ -3503,8 +3521,9 @@ $('#album-dialog').addEventListener('click', event => {
   if (event.target === $('#album-dialog')) $('#album-dialog').close();
 });
 $('#album-dialog').addEventListener('close', () => { currentRecordId = null; currentPreviewRecord = null; currentSharedRelease = false; currentSharedBy = ''; currentEditionId = null; editionLookupRequestId++; reorderMode = false; });
-$('#account-settings-button').addEventListener('click', () => {
+$('#settings-sign-in-button').addEventListener('click', () => {
   setSettingsOpen(false);
+  authMode = 'signin';
   authMessage('');
   updateAuthUI();
   $('#auth-dialog').showModal();
@@ -3572,7 +3591,7 @@ $('#auth-signout').addEventListener('click', async () => {
   if (error) {
     setAccountSyncStatus(`Could not sign out: ${error.message}`);
   } else {
-    $('#auth-dialog').close();
+    if ($('#auth-dialog').open) $('#auth-dialog').close();
   }
 });
 $('#filter-select').addEventListener('change', event => {
@@ -3631,10 +3650,19 @@ document.addEventListener('keydown', event => {
   }
 });
 $('#settings-toggle').addEventListener('click', () => {
-  setSettingsOpen($('#settings-panel').hidden);
+  setSettingsOpen(!$('#settings-panel').open);
 });
 $('#settings-close').addEventListener('click', () => setSettingsOpen(false, true));
 $('#settings-panel').addEventListener('click', event => {
+  if (event.target === $('#settings-panel')) {
+    setSettingsOpen(false, true);
+    return;
+  }
+  const settingsTab = event.target.closest('[data-settings-tab]');
+  if (settingsTab) {
+    setSettingsPage(settingsTab.dataset.settingsTab);
+    return;
+  }
   const modeButton = event.target.closest('[data-theme-mode]');
   if (modeButton) applyTheme(modeButton.dataset.themeMode);
   const accentButton = event.target.closest('[data-accent-choice]');
@@ -3661,13 +3689,21 @@ document.addEventListener('pointerover', event => {
   if (dynamicThemeEnabled) applyReleaseBackground(artworkUrl);
 });
 document.addEventListener('pointerdown', event => {
-  if (!$('#settings-panel').hidden && !$('.settings-wrap').contains(event.target)) setSettingsOpen(false);
+  if ($('#settings-panel').open && !$('.settings-wrap').contains(event.target)) setSettingsOpen(false);
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !$('#settings-panel').hidden) {
+  if (event.key === 'Escape' && $('#settings-panel').open) {
     event.preventDefault();
     setSettingsOpen(false, true);
   }
+});
+$('#settings-panel').addEventListener('close', () => {
+  $('#settings-toggle').setAttribute('aria-expanded', 'false');
+  resetPasswordVisibility();
+  $('#password-change-form').reset();
+  cancelDeleteAccountConfirmation();
+  accountMessage('#password-change-message', '');
+  accountMessage('#delete-account-message', '');
 });
 document.querySelector('.page-nav').addEventListener('click', event => {
   const button = event.target.closest('[data-page]');
@@ -3681,6 +3717,7 @@ $('#song-matchup').addEventListener('click', event => {
 $('#new-song-matchup').addEventListener('click', chooseSongMatchup);
 
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
+$('#settings-account-slot').append($('#auth-signed-in'));
 applyTheme(document.documentElement.dataset.background === 'black' ? 'black' : document.documentElement.dataset.theme || 'dark', false);
 applyAccentTheme(loadColorTheme(), false);
 applyArtistRatingMode(artistRatingMode, false);

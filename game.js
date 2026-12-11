@@ -982,11 +982,57 @@ function darkenAccentColor(hex, factor = 0.68) {
   return `#${channels.map(channel => Math.round(channel * factor).toString(16).padStart(2, '0')).join('')}`;
 }
 
+function accentHexToHsl(hex) {
+  const [r, g, b] = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  let hue = 0;
+  let saturation = 0;
+  const lightness = (max + min) / 2;
+  if (delta) {
+    saturation = delta / (1 - Math.abs(2 * lightness - 1));
+    if (max === r) hue = ((g - b) / delta) % 6;
+    else if (max === g) hue = (b - r) / delta + 2;
+    else hue = (r - g) / delta + 4;
+    hue *= 60;
+    if (hue < 0) hue += 360;
+  }
+  return {hue, saturation, lightness};
+}
+
+function accentHslToHex(hue, saturation, lightness) {
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const section = hue / 60;
+  const secondary = chroma * (1 - Math.abs(section % 2 - 1));
+  const [red, green, blue] = section < 1 ? [chroma, secondary, 0]
+    : section < 2 ? [secondary, chroma, 0]
+      : section < 3 ? [0, chroma, secondary]
+        : section < 4 ? [0, secondary, chroma]
+          : section < 5 ? [secondary, 0, chroma]
+            : [chroma, 0, secondary];
+  const match = lightness - chroma / 2;
+  return `#${[red, green, blue].map(value => Math.round((value + match) * 255).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function updateAccentWheel(hex = accentColor) {
+  const {hue, saturation, lightness} = accentHexToHsl(hex);
+  const angle = hue * Math.PI / 180;
+  const marker = $('#accent-wheel-marker');
+  marker.style.left = `${50 + Math.sin(angle) * saturation * 46}%`;
+  marker.style.top = `${50 - Math.cos(angle) * saturation * 46}%`;
+  $('#accent-wheel').setAttribute('aria-valuenow', String(Math.round(hue)));
+  $('#accent-wheel').setAttribute('aria-valuetext', `${hex.toUpperCase()}, hue ${Math.round(hue)} degrees`);
+  $('#accent-lightness').value = String(Math.round(lightness * 100));
+  $('#accent-wheel').style.setProperty('--wheel-brightness', `${Math.max(.35, Math.min(1.2, lightness * 2))}`);
+}
+
 function applyAccentColor(value = accentColor, persist = true) {
   accentColor = /^#[\da-f]{6}$/i.test(value || '') ? value.toLowerCase() : DEFAULT_ACCENT_COLOR;
   const root = document.documentElement;
   root.style.setProperty('--green', accentColor);
   root.style.setProperty('--green-dark', darkenAccentColor(accentColor));
+  updateAccentWheel(accentColor);
   $('#accent-color-hex').value = accentColor.toUpperCase();
   $('#accent-color-preview').style.backgroundColor = accentColor;
   document.querySelectorAll('[data-accent-swatch]').forEach(button => {
@@ -3438,6 +3484,37 @@ $('#accent-color-hex').addEventListener('input', event => {
 });
 $('#accent-color-hex').addEventListener('change', event => {
   if (!/^#[\da-f]{6}$/i.test(event.target.value)) event.target.value = accentColor.toUpperCase();
+});
+function chooseAccentFromWheel(event) {
+  const wheel = $('#accent-wheel');
+  const rect = wheel.getBoundingClientRect();
+  const dx = event.clientX - rect.left - rect.width / 2;
+  const dy = event.clientY - rect.top - rect.height / 2;
+  const radius = Math.min(rect.width, rect.height) / 2;
+  const distance = Math.min(1, Math.hypot(dx, dy) / radius);
+  const hue = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+  const lightness = Number($('#accent-lightness').value) / 100;
+  applyAccentColor(accentHslToHex(hue, distance, lightness));
+}
+$('#accent-wheel').addEventListener('pointerdown', event => {
+  event.preventDefault();
+  $('#accent-wheel').setPointerCapture(event.pointerId);
+  chooseAccentFromWheel(event);
+});
+$('#accent-wheel').addEventListener('pointermove', event => {
+  if ($('#accent-wheel').hasPointerCapture(event.pointerId)) chooseAccentFromWheel(event);
+});
+$('#accent-wheel').addEventListener('keydown', event => {
+  if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  const {hue, saturation, lightness} = accentHexToHsl(accentColor);
+  const nextHue = (hue + (event.key === 'ArrowRight' ? 2 : event.key === 'ArrowLeft' ? -2 : 0) + 360) % 360;
+  const nextSaturation = Math.min(1, Math.max(0, saturation + (event.key === 'ArrowUp' ? .02 : event.key === 'ArrowDown' ? -.02 : 0)));
+  applyAccentColor(accentHslToHex(nextHue, nextSaturation, lightness));
+});
+$('#accent-lightness').addEventListener('input', event => {
+  const {hue, saturation} = accentHexToHsl(accentColor);
+  applyAccentColor(accentHslToHex(hue, saturation, Number(event.target.value) / 100));
 });
 document.querySelector('.accent-palette').addEventListener('click', event => {
   const swatch = event.target.closest('[data-accent-swatch]');

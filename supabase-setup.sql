@@ -191,7 +191,7 @@ $$;
 revoke all on function public.side_a_community_ratings(text[], text[]) from public, anon;
 grant execute on function public.side_a_community_ratings(text[], text[]) to authenticated;
 
-create or replace function public.side_a_recently_rated_releases(requested_limit integer default 30)
+create or replace function public.side_a_recently_rated_releases(requested_limit integer default 20)
 returns jsonb
 language sql
 stable
@@ -266,46 +266,34 @@ as $$
       coalesce(profiles.show_username_in_recently_rated, true) as show_username
     from per_user_releases as releases
     left join public.side_a_profiles as profiles on profiles.user_id = releases.user_id
-  ),
-  community_releases as (
-    select release_id,
-      max(title) as title,
-      max(artist) as artist,
-      max(artwork) as artwork,
-      max(release_type) as release_type,
-      round(avg(average), 2) as average,
-      count(*)::integer as listener_count,
-      sum(rated_tracks)::integer as rated_tracks,
-      sum(total_tracks)::integer as total_tracks,
-      max(last_rated_at) as last_rated_at,
-      coalesce(jsonb_agg(distinct username order by username) filter (where show_username and username is not null and username <> ''), '[]'::jsonb) as usernames
-    from contributors
-    group by release_id
   )
   select coalesce(jsonb_agg(jsonb_build_object(
+    'rating_key', md5(user_id::text || ':' || release_id || ':' || extract(epoch from last_rated_at)::text),
     'release_id', release_id,
     'title', title,
     'artist', artist,
     'artwork', artwork,
     'type', release_type,
-    'average', average,
-    'listener_count', listener_count,
+    'average', round(average, 2),
+    'listener_count', 1,
     'rated_tracks', rated_tracks,
     'total_tracks', total_tracks,
     'last_rated_at', last_rated_at,
-    'usernames', usernames
-  ) order by last_rated_at desc), '[]'::jsonb)
+    'usernames', case when show_username and username is not null and username <> '' then jsonb_build_array(username) else '[]'::jsonb end
+  ) order by last_rated_at desc, release_id, user_id), '[]'::jsonb)
   from (
-    select * from community_releases
-    order by last_rated_at desc
-    limit greatest(1, least(coalesce(requested_limit, 30), 60))
+    select * from contributors
+    order by last_rated_at desc, release_id, user_id
+    limit greatest(1, least(coalesce(requested_limit, 20), 20))
   ) as recent;
 $$;
 
 revoke all on function public.side_a_recently_rated_releases(integer) from public;
 grant execute on function public.side_a_recently_rated_releases(integer) to anon, authenticated;
 
-create or replace function public.side_a_recently_rated_release_details(requested_release_id text, requested_limit integer default 30)
+drop function if exists public.side_a_recently_rated_release_details(text, integer);
+
+create or replace function public.side_a_recently_rated_release_details(requested_release_id text, requested_rating_key text, requested_limit integer default 30)
 returns jsonb
 language sql
 stable
@@ -377,11 +365,12 @@ as $$
   ),
   visible_contributors as (
     select qualifying.*, profiles.username,
-      coalesce(profiles.show_username_in_recently_rated, true) as show_username
+      coalesce(profiles.show_username_in_recently_rated, true) as show_username,
+      coalesce(profiles.show_track_ratings_in_recently_rated, true) as show_track_ratings
     from qualifying_releases as qualifying
     join public.side_a_profiles as profiles on profiles.user_id = qualifying.user_id
-    where coalesce(profiles.show_track_ratings_in_recently_rated, true)
-      and (auth.uid() is null or qualifying.user_id <> auth.uid())
+    where (auth.uid() is null or qualifying.user_id <> auth.uid())
+      and md5(qualifying.user_id::text || ':' || qualifying.release_id || ':' || extract(epoch from qualifying.last_rated_at)::text) = requested_rating_key
   ),
   contributor_details as (
     select contributors.*,
@@ -392,6 +381,7 @@ as $$
       from unique_tracks as tracks
       where tracks.user_id = contributors.user_id
         and tracks.release_id = contributors.release_id
+        and contributors.show_track_ratings
         and tracks.rating between 1 and 10
     ) as track_data on true
     order by contributors.last_rated_at desc
@@ -408,8 +398,8 @@ as $$
   from contributor_details;
 $$;
 
-revoke all on function public.side_a_recently_rated_release_details(text, integer) from public;
-grant execute on function public.side_a_recently_rated_release_details(text, integer) to anon, authenticated;
+revoke all on function public.side_a_recently_rated_release_details(text, text, integer) from public;
+grant execute on function public.side_a_recently_rated_release_details(text, text, integer) to anon, authenticated;
 
 alter table public.side_a_profiles enable row level security;
 revoke all on table public.side_a_profiles from public, anon, authenticated;

@@ -2400,9 +2400,11 @@ function recentlyRatedMarkup(release, index) {
   const credited = usernames.slice(0, 2).map(username => `@${username}`).join(', ');
   const moreNames = usernames.length > 2 ? ` +${usernames.length - 2}` : '';
   const byline = credited ? `${credited}${moreNames}` : 'Community rated';
-  const listeners = Number(release.listener_count) || 0;
-  const label = `View ${release.title} by ${release.artist}. Community average ${average} from ${listeners} ${listeners === 1 ? 'listener' : 'listeners'}.`;
-  return `<button class="recent-release-card" type="button" data-open-recent-release="${index}" aria-label="${escapeAttr(label)}">${cover}<span class="recent-release-copy"><strong title="${escapeAttr(release.title)}">${escapeHTML(release.title)}</strong><small>${escapeHTML(release.artist)}</small><span class="recent-release-meta"><span>${escapeHTML(kind)}</span><span>${listeners} ${listeners === 1 ? 'listener' : 'listeners'}</span><b>${escapeHTML(average)}</b></span><small class="recent-release-byline">${escapeHTML(byline)}</small></span></button>`;
+  const ratedTracks = Number(release.rated_tracks) || 0;
+  const totalTracks = Number(release.total_tracks) || 0;
+  const trackCount = `${ratedTracks}/${totalTracks} tracks rated`;
+  const label = `View ${release.title} by ${release.artist}. Rating ${average} from ${byline}; ${trackCount}.`;
+  return `<button class="recent-release-card" type="button" data-open-recent-release="${index}" aria-label="${escapeAttr(label)}">${cover}<span class="recent-release-copy"><strong title="${escapeAttr(release.title)}">${escapeHTML(release.title)}</strong><small>${escapeHTML(release.artist)}</small><span class="recent-release-meta"><span>${escapeHTML(kind)}</span><span>${trackCount}</span><b>${escapeHTML(average)}</b></span><small class="recent-release-byline">${escapeHTML(byline)}</small></span></button>`;
 }
 
 function updateRecentlyRatedScroll() {
@@ -2410,9 +2412,11 @@ function updateRecentlyRatedScroll() {
   const track = $('#recently-rated-track');
   const group = track.firstElementChild;
   if (!group) return;
-  const distance = group.scrollWidth;
-  if (!distance) return;
-  const requiredGroups = Math.max(2, Math.ceil(viewport.clientWidth / distance) + 1);
+  const groupWidth = group.scrollWidth;
+  if (!groupWidth) return;
+  const loopGroups = 3;
+  const distance = groupWidth * loopGroups;
+  const requiredGroups = loopGroups + Math.ceil(viewport.clientWidth / groupWidth);
   while (track.children.length < requiredGroups) {
     const duplicate = group.cloneNode(true);
     duplicate.setAttribute('aria-hidden', 'true');
@@ -2420,7 +2424,7 @@ function updateRecentlyRatedScroll() {
     track.append(duplicate);
   }
   track.style.setProperty('--recent-scroll-distance', `${-distance}px`);
-  track.style.animationDuration = `${Math.max(30, distance / 11)}s`;
+  track.style.animationDuration = `${Math.max(30, distance / 13)}s`;
 }
 
 function renderRecentlyRated() {
@@ -2436,7 +2440,16 @@ function renderRecentlyRated() {
     track.replaceChildren();
     return;
   }
-  track.innerHTML = `<div class="recently-rated-group">${recentlyRatedItems.map(recentlyRatedMarkup).join('')}</div>`;
+  const group = document.createElement('div');
+  group.className = 'recently-rated-group';
+  group.innerHTML = recentlyRatedItems.map(recentlyRatedMarkup).join('');
+  track.replaceChildren(group);
+  for (let index = 1; index < 3; index++) {
+    const duplicate = group.cloneNode(true);
+    duplicate.setAttribute('aria-hidden', 'true');
+    duplicate.inert = true;
+    track.append(duplicate);
+  }
   updateRecentlyRatedScroll();
 }
 
@@ -2455,7 +2468,7 @@ async function loadRecentlyRatedReleases(force = false) {
   recentlyRatedItems = [];
   renderRecentlyRated();
   try {
-    const {data, error} = await supabaseClient.rpc('side_a_recently_rated_releases', {requested_limit: 30});
+    const {data, error} = await supabaseClient.rpc('side_a_recently_rated_releases', {requested_limit: 20});
     if (requestId !== recentlyRatedRequestId) return;
     if (error) throw error;
     recentlyRatedItems = Array.isArray(data) ? data : [];
@@ -2481,13 +2494,13 @@ function renderRecentlyRatedContributors(contributors) {
 
 async function openRecentlyRatedDetail(release) {
   const dialog = $('#recently-rated-dialog');
-  $('#recently-rated-detail-kicker').textContent = `${String(release.type || 'ALBUM').toUpperCase()} · COMMUNITY RATING`;
+  $('#recently-rated-detail-kicker').textContent = `${String(release.type || 'ALBUM').toUpperCase()} · LISTENER RATING`;
   $('#recently-rated-detail-title').textContent = release.title || 'Untitled release';
   $('#recently-rated-detail-artist').textContent = release.artist || 'Unknown artist';
   $('#recently-rated-detail-score').textContent = formatAverage(Number(release.average));
   const listenerCount = Number(release.listener_count) || 0;
   $('#recently-rated-detail-count').textContent = `/ 10 · ${listenerCount} ${listenerCount === 1 ? 'listener' : 'listeners'}; each rated at least 75% of tracks`;
-  $('#recently-rated-detail-users').textContent = 'Individual track ratings are shown according to each listener’s privacy setting.';
+  $('#recently-rated-detail-users').textContent = 'Track ratings are shown according to this listener’s privacy setting.';
   const art = $('#recently-rated-detail-art');
   art.hidden = !release.artwork;
   if (release.artwork) art.src = artwork(release.artwork, 600);
@@ -2496,7 +2509,7 @@ async function openRecentlyRatedDetail(release) {
   if (!dialog.open) dialog.showModal();
   try {
     const {data, error} = await supabaseClient.rpc('side_a_recently_rated_release_details', {
-      requested_release_id: String(release.release_id), requested_limit: 30
+      requested_release_id: String(release.release_id), requested_rating_key: String(release.rating_key), requested_limit: 1
     });
     if (error) throw error;
     contributors.innerHTML = renderRecentlyRatedContributors(Array.isArray(data) ? data : []);

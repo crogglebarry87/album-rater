@@ -243,7 +243,7 @@ html[data-theme="light"] .settings-toggle:hover,html[data-theme="light"] .settin
 .color-intensity-control{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;color:var(--muted);font:9px var(--sans)}
 .color-intensity-control input{width:100%;margin:0;accent-color:var(--green-dark);cursor:pointer}
 .theme-swatch{width:14px;height:14px;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px #0002}
-.forest-swatch{--swatch:#71856a}.ocean-swatch{--swatch:#6695a5}.berry-swatch{--swatch:#a77b99}.amber-swatch{--swatch:#bd835d}.sakura-swatch{--swatch:#c47891}.lavender-swatch{--swatch:#9382c7}.teal-swatch{--swatch:#5f9f96}.slate-swatch{--swatch:#718da9}.dynamic-swatch{background:conic-gradient(#71856a,#6695a5,#a77b99,#bd835d,#c47891,#9382c7,#5f9f96,#718da9,#71856a)}
+.forest-swatch{--swatch:#71856a}.ocean-swatch{--swatch:#6695a5}.berry-swatch{--swatch:#a77b99}.amber-swatch{--swatch:#bd835d}.black-swatch{--swatch:#000;box-shadow:inset 0 0 0 1px #777}.sakura-swatch{--swatch:#c47891}.lavender-swatch{--swatch:#9382c7}.teal-swatch{--swatch:#5f9f96}.slate-swatch{--swatch:#718da9}.dynamic-swatch{background:conic-gradient(#71856a,#6695a5,#a77b99,#bd835d,#c47891,#9382c7,#5f9f96,#718da9,#71856a)}
 .release-swatch{position:relative;overflow:hidden;background:var(--surface-art)}
 .release-swatch img{width:100%;height:100%;object-fit:cover}
 .release-swatch img[hidden]{display:none}
@@ -368,7 +368,7 @@ html[data-accent="teal"][data-theme="light"]{--paper:#eff5f2;--white:#f9fcfa;--l
 html[data-accent="teal"][data-theme="dark"]{--paper:#121a18;--white:#1b2522;--line:#30413c;--surface-sidebar:#17211e;--surface-raised:#1d2925;--surface-input:#1a2622;--surface-hover:#263a34;--surface-art:#202e29}
 html[data-accent="slate"][data-theme="light"]{--paper:#f0f3f7;--white:#fafbfd;--line:#d9e0e8;--surface-sidebar:#e8edf3;--surface-raised:#ebf0f5;--surface-input:#fafbfd;--surface-hover:#dfe7f0;--surface-art:#e3eaf1}
 html[data-accent="slate"][data-theme="dark"]{--paper:#14191f;--white:#1e252d;--line:#343f4b;--surface-sidebar:#1a2028;--surface-raised:#202832;--surface-input:#1c242c;--surface-hover:#2a3542;--surface-art:#242e38}
-html[data-background="black"]{--paper:#000;--white:#101010;--line:#292929;--surface-sidebar:#050505;--surface-raised:#0d0d0d;--surface-input:#101010;--surface-hover:#1a1a1a;--surface-art:#111}
+html[data-accent="black"]{color-scheme:dark;--paper:#000;--white:#101010;--ink:#eee;--muted:#a3a3a3;--line:#292929;--green:#dedede;--green-dark:#a6a6a6;--orange:#d4a282;--surface-sidebar:#050505;--surface-raised:#0d0d0d;--surface-input:#101010;--surface-hover:#1a1a1a;--surface-art:#111}
 html[data-accent] .sidebar{background:var(--surface-sidebar);border-color:var(--line)}
 html[data-accent] .search-form,html[data-accent] .topbar-search-form{background:var(--surface-input)}
 html[data-accent] .search-result,html[data-accent] .artist-result,html[data-accent] .saved-artist-card{background:var(--surface-raised);border-color:var(--line)}

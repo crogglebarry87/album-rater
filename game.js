@@ -17,7 +17,7 @@ const EXTRA_ACCENT_THEMES = [
   {id: 'teal', name: 'Teal'},
   {id: 'slate', name: 'Slate'}
 ];
-const ACCENT_THEMES = ['forest', 'ocean', 'berry', 'amber', ...EXTRA_ACCENT_THEMES.map(theme => theme.id)];
+const ACCENT_THEMES = ['forest', 'ocean', 'berry', 'amber', 'black', ...EXTRA_ACCENT_THEMES.map(theme => theme.id)];
 const artworkColorCache = new Map();
 let dynamicThemeEnabled = false;
 let releaseThemeEnabled = false;
@@ -48,6 +48,7 @@ function loadColorIntensity() {
 }
 function loadColorTheme() {
   try {
+    if (localStorage.getItem(THEME_KEY) === 'black') return 'black';
     const storedTheme = localStorage.getItem(ACCENT_KEY);
     if (storedTheme === 'dynamic' || localStorage.getItem(DYNAMIC_THEME_KEY) === 'true') return 'dynamic';
     return ACCENT_THEMES.includes(storedTheme) || storedTheme === 'release' ? storedTheme : 'forest';
@@ -986,13 +987,19 @@ async function deleteAccount() {
 }
 
 function applyTheme(theme, persist = true) {
-  const normalized = ['light', 'dark', 'black'].includes(theme) ? theme : 'dark';
-  document.documentElement.dataset.theme = normalized === 'light' ? 'light' : 'dark';
-  document.documentElement.dataset.background = normalized === 'black' ? 'black' : '';
+  const normalized = theme === 'light' ? 'light' : 'dark';
+  const root = document.documentElement;
+  if (persist && root.dataset.accent === 'black') {
+    root.dataset.accent = 'forest';
+    root.dataset.background = '';
+    document.querySelectorAll('[data-accent-choice]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.accentChoice === 'forest')));
+    try { localStorage.setItem(ACCENT_KEY, 'forest'); localStorage.setItem(STATIC_ACCENT_KEY, 'forest'); } catch {}
+  }
+  root.dataset.theme = normalized;
   document.querySelectorAll('[data-theme-mode]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.themeMode === normalized));
   });
-  $('meta[name="theme-color"]').content = normalized === 'light' ? '#f5f2eb' : normalized === 'black' ? '#000000' : '#141713';
+  $('meta[name="theme-color"]').content = normalized === 'dark' ? '#141713' : '#f5f2eb';
   applyColorIntensity(colorIntensity, false);
   if (persist) {
     try { localStorage.setItem(THEME_KEY, normalized); } catch { /* The page still changes theme if storage is unavailable. */ }
@@ -1003,6 +1010,13 @@ function applyTheme(theme, persist = true) {
 function applyAccentTheme(theme, persist = true) {
   renderExtraAccentThemes();
   const normalized = ACCENT_THEMES.includes(theme) || ['dynamic', 'release'].includes(theme) ? theme : 'forest';
+  if (normalized === 'black') {
+    document.documentElement.dataset.theme = 'dark';
+    document.documentElement.dataset.background = 'black';
+    document.querySelectorAll('[data-theme-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.themeMode === 'dark')));
+  } else {
+    document.documentElement.dataset.background = '';
+  }
   dynamicThemeEnabled = normalized === 'dynamic';
   releaseThemeEnabled = normalized === 'release';
   if (!dynamicThemeEnabled && !releaseThemeEnabled) document.documentElement.dataset.accent = normalized;
@@ -1012,6 +1026,8 @@ function applyAccentTheme(theme, persist = true) {
   });
   if (persist) {
     try {
+      if (normalized !== 'black' && localStorage.getItem(THEME_KEY) === 'black') localStorage.setItem(THEME_KEY, 'dark');
+      if (normalized === 'black') localStorage.setItem(THEME_KEY, 'dark');
       localStorage.setItem(ACCENT_KEY, normalized);
       if (dynamicThemeEnabled || releaseThemeEnabled) {
         const currentAccent = document.documentElement.dataset.accent;

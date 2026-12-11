@@ -5,9 +5,11 @@ const THEME_KEY = 'side-a-theme-v1';
 const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
 const ACCENT_COLOR_KEY = 'side-a-accent-color-v1';
 const DEFAULT_ACCENT_COLOR = '#71856a';
+const BORDER_THICKNESS_KEY = 'side-a-border-thickness-v1';
 const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
 let accentColor = loadAccentColor();
+let borderThickness = loadBorderThickness();
 function loadArtistRatingMode() {
   try { return localStorage.getItem(ARTIST_RATING_KEY) === 'releases' ? 'releases' : 'songs'; }
   catch { return 'songs'; }
@@ -24,6 +26,12 @@ function loadAccentColor() {
     const saved = localStorage.getItem(ACCENT_COLOR_KEY);
     return /^#[\da-f]{6}$/i.test(saved || '') ? saved.toLowerCase() : DEFAULT_ACCENT_COLOR;
   } catch { return DEFAULT_ACCENT_COLOR; }
+}
+function loadBorderThickness() {
+  try {
+    const saved = Number.parseInt(localStorage.getItem(BORDER_THICKNESS_KEY), 10);
+    return Number.isInteger(saved) ? Math.min(4, Math.max(0, saved)) : 1;
+  } catch { return 1; }
 }
 const DELETE_ACCOUNT_CONFIRMATION = 'i want to delete my account';
 const COLLECTION_TABLE = 'side_a_collections';
@@ -1040,6 +1048,17 @@ function applyAccentColor(value = accentColor, persist = true) {
   });
   if (persist) {
     try { localStorage.setItem(ACCENT_COLOR_KEY, accentColor); } catch { /* The accent still applies for this page view. */ }
+  }
+}
+
+function applyBorderThickness(value = borderThickness, persist = true) {
+  const parsed = Number.parseInt(value, 10);
+  borderThickness = Number.isInteger(parsed) ? Math.min(4, Math.max(0, parsed)) : 1;
+  document.documentElement.style.setProperty('--ui-border-width', `${borderThickness}px`);
+  $('#border-thickness').value = String(borderThickness);
+  $('#border-thickness-value').textContent = `${borderThickness} px`;
+  if (persist) {
+    try { localStorage.setItem(BORDER_THICKNESS_KEY, String(borderThickness)); } catch { /* Keep the setting for this page view. */ }
   }
 }
 function applyArtistRatingMode(mode, persist = true) {
@@ -3521,6 +3540,7 @@ document.querySelector('.accent-palette').addEventListener('click', event => {
   if (swatch) applyAccentColor(swatch.dataset.accentSwatch);
 });
 $('#accent-color-reset').addEventListener('click', () => applyAccentColor(DEFAULT_ACCENT_COLOR));
+$('#border-thickness').addEventListener('input', event => applyBorderThickness(event.target.value));
 document.addEventListener('pointerdown', event => {
   if ($('#settings-panel').open && !$('.settings-wrap').contains(event.target)) setSettingsOpen(false);
 });
@@ -3553,6 +3573,7 @@ $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', y
 $('#settings-account-slot').append($('#auth-signed-in'));
 applyTheme(document.documentElement.dataset.theme || 'dark', false);
 applyAccentColor(accentColor, false);
+applyBorderThickness(borderThickness, false);
 applyArtistRatingMode(artistRatingMode, false);
 if (syncAllSongRatings()) try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}
 renderLibrary();

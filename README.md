@@ -22,7 +22,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - When signed in, shelf layout, filters, row order, sort choices, and custom item order sync to the account; otherwise they stay in this browser.
 - Use the Record shelf and Find music pages in the sidebar. Find music shows popular releases and artists before the first search. Artist profiles return to the shelf or Find Music page they came from.
 - Signed-out visitors can open sign-in from the header; account settings remain in the Settings menu.
-- Choose Light, Dark, or Black appearance and adjust the accent color with the in-page color wheel, preset swatches, or a custom hex value in Appearance settings. Dark theme surfaces stay charcoal gray while accent-driven icons, links, ratings, focus states, and chart colors follow your selection.
+- Choose Light, Dark, or Black appearance, adjust border thickness from 0 to 4 pixels, and customize the accent color in Appearance settings. The border setting applies across the interface, including album covers and cards. Dark theme surfaces stay charcoal gray while accent-driven icons, links, ratings, focus states, and chart colors follow your selection.
 - Create an account with a unique username. Choose Spotify or Apple Music for track links in Settings; that preference syncs with records, artists, ratings, and shelf rows across devices. Sign in with either your username or email. Open Account settings from Settings to change your username or password, or delete your account; request a reset link from the sign-in screen.
 - Without an account, the shelf stays in browser storage. If the cloud shelf cannot be loaded, use Retry in account settings to try again.
 

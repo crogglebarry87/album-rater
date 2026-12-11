@@ -726,9 +726,9 @@ async function submitAuth(event) {
 function confirmationEmailErrorMessage(error) {
   const details = [error?.code, error?.message, error?.status].join(' ');
   if (/rate.?limit|over_email_send_rate_limit|too_many_requests/i.test(details)) {
-    return 'Email sending is rate-limited right now. Please try again later.';
+    return 'Side A email sending is rate-limited right now. Please try again later.';
   }
-  return error?.message || 'Could not send the confirmation email. Please try again later.';
+  return 'Side A could not send the confirmation email. Please try again later.';
 }
 
 async function resendConfirmationEmail(email, button) {
@@ -739,7 +739,7 @@ async function resendConfirmationEmail(email, button) {
   try {
     const {error} = await supabaseClient.auth.resend({type: 'signup', email, options: {emailRedirectTo: window.location.origin}});
     if (error) throw error;
-    authMessage(`If ${email} has an unconfirmed account, Supabase sent a confirmation email. Check your inbox and spam folder.`, 'success');
+    authMessage(`If ${email} has an unconfirmed account, Side A sent a confirmation email. Check your inbox and spam folder.`, 'success');
     if (!$('#auth-dialog').open) $('#auth-dialog').showModal();
   } catch (error) {
     authMessage(confirmationEmailErrorMessage(error), 'error');
@@ -845,9 +845,9 @@ async function sendPasswordReset() {
       const {error} = await supabaseClient.auth.resetPasswordForEmail(identifier, {redirectTo: window.location.origin});
       if (error) throw error;
     }
-    authMessage('If an account exists for that email, a password reset link is on its way.', 'success');
+    authMessage('If an account exists for that email, Side A sent a password reset link.', 'success');
   } catch (error) {
-    authMessage(error.message || 'Could not send a password reset email. Please try again.', 'error');
+    authMessage('Side A could not send a password reset email. Please try again.', 'error');
   } finally {
     button.disabled = false;
     button.textContent = 'Forgot password?';

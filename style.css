@@ -750,3 +750,35 @@ html[data-reduce-motion="true"] .recently-rated-track{animation:none}
 html[data-reduce-motion="true"] .recently-rated-viewport{overflow-x:auto}
 @media(prefers-reduced-motion:reduce){.recently-rated-viewport{overflow-x:auto}.recently-rated-track{animation:none}}
 @media(max-width:720px){.recently-rated-section{margin-top:22px;padding-top:18px}.recent-release-card{flex-basis:264px}.recently-rated-track{animation-duration:56s}}
+
+/* Discord-inspired neutral surfaces for Side A's Light, Medium (Ash), Dark, and Black (Onyx) themes. */
+html[data-theme="light"]{color-scheme:light;--paper:#fff;--white:#f2f3f5;--ink:#2e3338;--muted:#5c6068;--line:#d9dce1;--surface-sidebar:#f2f3f5;--surface-raised:#f2f3f5;--surface-input:#fff;--surface-hover:#e3e5e8;--surface-art:#e3e5e8}
+html[data-theme="medium"]{color-scheme:dark;--paper:#383a40;--white:#404249;--ink:#f2f3f5;--muted:#c1c4ca;--line:#4c4e55;--surface-sidebar:#313338;--surface-raised:#404249;--surface-input:#313338;--surface-hover:#4b4d55;--surface-art:#2b2d31}
+html[data-theme="dark"]{color-scheme:dark;--paper:#313338;--white:#2b2d31;--ink:#f2f3f5;--muted:#b5bac1;--line:#42444b;--surface-sidebar:#2b2d31;--surface-raised:#232428;--surface-input:#1e1f22;--surface-hover:#3a3c43;--surface-art:#1e1f22}
+html[data-theme="black"]{color-scheme:dark;--paper:#000;--white:#0b0b0d;--ink:#f2f3f5;--muted:#a8abb2;--line:#242529;--surface-sidebar:#050505;--surface-raised:#101114;--surface-input:#080809;--surface-hover:#1b1c20;--surface-art:#080809}
+html[data-theme] body,html[data-theme] .welcome-screen{background:var(--paper);color:var(--ink)}
+html[data-theme] .sidebar,html[data-theme] .settings-sidebar{background:var(--surface-sidebar);border-color:var(--line)}
+html[data-theme] .nav-item{color:var(--muted)}
+html[data-theme] .nav-item:hover,html[data-theme] .settings-nav-item:hover{background:var(--surface-hover);color:var(--ink)}
+html[data-theme] .nav-item.active,html[data-theme] .settings-nav-item.active{background:color-mix(in srgb,var(--green) 16%,var(--surface-hover));color:var(--green)}
+html[data-theme] .search-form,html[data-theme] .topbar-search-form,html[data-theme] .search-result,html[data-theme] .artist-result,html[data-theme] .artist-score-summary,html[data-theme] .saved-artist-card,html[data-theme] .shelf-song-release,html[data-theme] .recent-release-card{background:var(--surface-raised);border-color:var(--line);color:var(--ink)}
+html[data-theme] .search-form,html[data-theme] .topbar-search-form{background:var(--surface-input)}
+html[data-theme] .result-art,html[data-theme] .album-art-wrap,html[data-theme] .detail-art,html[data-theme] .artist-result-avatar,html[data-theme] .saved-artist-avatar{background:var(--surface-art)}
+html[data-theme] .album-dialog,html[data-theme] .auth-dialog,html[data-theme] .shelf-row-filter-dialog,html[data-theme] .settings-shell{background:var(--paper);border-color:var(--line);color:var(--ink)}
+html[data-theme] .settings-content{background:var(--paper);color:var(--ink)}
+html[data-theme] .search-form input,html[data-theme] .rating-number,html[data-theme] .auth-field input,html[data-theme] .auth-field select,html[data-theme] .filter-control select,html[data-theme] .stats-picker input,html[data-theme] .stats-picker select,html[data-theme] .search-sort-select{background:var(--surface-input);border-color:var(--line);color:var(--ink)}
+html[data-theme] .search-form input::placeholder,html[data-theme] .search-hint,html[data-theme] .result-meta,html[data-theme] .album-artist,html[data-theme] .card-progress-label,html[data-theme] .detail-copy p,html[data-theme] .track-num,html[data-theme] .side-label,html[data-theme] .sidebar-bottom,html[data-theme] .crumb,html[data-theme] .topbar-note,html[data-theme] .eyebrow,html[data-theme] .section-kicker,html[data-theme] .step-note,html[data-theme] .page-footer,html[data-theme] .settings-nav-item,html[data-theme] .settings-page p,html[data-theme] .artist-result-meta{color:var(--muted)}
+html[data-theme] .topbar,html[data-theme] .hero,html[data-theme] .search-section,html[data-theme] .detail-head,html[data-theme] .track-row,html[data-theme] .page-footer,html[data-theme] .welcome-header,html[data-theme] .welcome-footer{border-color:var(--line)}
+html[data-theme] .library-heading h2 span,html[data-theme] .rating-badge{background:var(--surface-hover);color:var(--ink)}
+html[data-theme] .card-progress{background:var(--line)}
+html[data-theme] .album-fallback{background:linear-gradient(145deg,var(--surface-hover),var(--surface-art));color:var(--ink)}
+html[data-theme="light"] .hero-disc{background:#383a40}
+html[data-theme="light"] .disc-grooves{border-color:#777b83;background:repeating-radial-gradient(circle,#383a40 0 7px,#4b4e56 8px 9px)}
+html[data-theme="medium"] .hero-disc,html[data-theme="dark"] .hero-disc{background:#232428}
+html[data-theme="medium"] .disc-grooves,html[data-theme="dark"] .disc-grooves{border-color:#5a5c64;background:repeating-radial-gradient(circle,#232428 0 7px,#34363c 8px 9px)}
+html[data-theme="black"] .hero-disc{background:#080809}
+html[data-theme="black"] .disc-grooves{border-color:#323338;background:repeating-radial-gradient(circle,#080809 0 7px,#1b1c20 8px 9px)}
+html .appearance-option[data-theme-mode="light"]{background:#fff;border-color:#d9dce1;color:#2e3338}
+html .appearance-option[data-theme-mode="medium"]{background:#383a40;border-color:#4c4e55;color:#f2f3f5}
+html .appearance-option[data-theme-mode="dark"]{background:#313338;border-color:#42444b;color:#f2f3f5}
+html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#242529;color:#f2f3f5}

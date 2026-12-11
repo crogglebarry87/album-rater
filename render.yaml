@@ -3,5 +3,5 @@ services:
     name: side-a
     runtime: static
     branch: main
-    buildCommand: mkdir -p dist && cp index.html style.css game.js supabase-config.js dist/
+    buildCommand: mkdir -p dist && cp index.html style.css game.js supabase-config.js dist/ && printf '{"commit":"%s"}' "$(git rev-parse HEAD)" > dist/build-info.json
     staticPublishPath: ./dist

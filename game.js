@@ -149,6 +149,23 @@ let cloudShelfRowsSupported = true;
 let authMode = 'signin';
 
 const $ = (selector, root = document) => root.querySelector(selector);
+async function showBuildCommit() {
+  const link = $('#build-commit');
+  if (!link) return;
+  try {
+    const response = await fetch('build-info.json', {cache: 'no-store'});
+    if (!response.ok) throw new Error('Build metadata unavailable');
+    const commit = String((await response.json()).commit || '');
+    if (!/^[\da-f]{7,40}$/i.test(commit)) throw new Error('Invalid build metadata');
+    link.textContent = commit.slice(0, 7);
+    link.href = `https://github.com/crogglebarry87/album-rater/commit/${commit}`;
+    link.title = `View commit ${commit}`;
+  } catch {
+    link.textContent = 'local preview';
+    link.removeAttribute('href');
+  }
+}
+void showBuildCommit();
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const artwork = (url, size = 600) => url ? url.replace(/\d+x\d+bb\./, `${size}x${size}bb.`) : '';
 

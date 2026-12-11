@@ -3,26 +3,21 @@ const ARTIST_STORAGE_KEY = 'side-a-artists-v1';
 const SHELF_ROWS_KEY = 'side-a-shelf-rows-v1';
 const THEME_KEY = 'side-a-theme-v1';
 const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
-const HIGH_CONTRAST_KEY = 'side-a-high-contrast-v1';
 const ACCENT_COLOR_KEY = 'side-a-accent-color-v1';
 const DEFAULT_ACCENT_COLOR = '#71856a';
 const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
-let highContrastEnabled = loadHighContrast();
 let accentColor = loadAccentColor();
 function loadArtistRatingMode() {
   try { return localStorage.getItem(ARTIST_RATING_KEY) === 'releases' ? 'releases' : 'songs'; }
   catch { return 'songs'; }
 }
-function loadHighContrast() {
+function loadTheme() {
   try {
-    const legacyBlackTheme = localStorage.getItem(THEME_KEY) === 'black';
-    if (legacyBlackTheme) {
-      localStorage.setItem(THEME_KEY, 'dark');
-      localStorage.setItem(HIGH_CONTRAST_KEY, 'true');
-    }
-    return localStorage.getItem(HIGH_CONTRAST_KEY) === 'true';
-  } catch { return false; }
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'black' || localStorage.getItem('side-a-high-contrast-v1') === 'true') return 'black';
+    return saved === 'light' ? 'light' : 'dark';
+  } catch { return 'dark'; }
 }
 function loadAccentColor() {
   try {
@@ -965,35 +960,18 @@ async function deleteAccount() {
 }
 
 function applyTheme(theme, persist = true) {
-  const normalized = theme === 'light' ? 'light' : 'dark';
-  if (persist && highContrastEnabled) applyHighContrast(false, true);
+  const normalized = ['light', 'dark', 'black'].includes(theme) ? theme : 'dark';
   const root = document.documentElement;
-  root.dataset.theme = highContrastEnabled ? 'dark' : normalized;
+  root.dataset.theme = normalized;
   document.querySelectorAll('[data-theme-mode]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.themeMode === root.dataset.theme));
   });
-  if (persist) {
-    try { localStorage.setItem(THEME_KEY, normalized); } catch { /* The page still changes theme if storage is unavailable. */ }
-  }
-  applyAccentColor(accentColor, false);
-  $('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--paper').trim();
-}
-
-function applyHighContrast(enabled, persist = true) {
-  highContrastEnabled = Boolean(enabled);
-  const root = document.documentElement;
-  root.dataset.highContrast = highContrastEnabled ? 'true' : '';
-  const savedMode = (() => { try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } })();
-  root.dataset.theme = highContrastEnabled ? 'dark' : savedMode;
-  document.querySelectorAll('[data-theme-mode]').forEach(button => {
-    button.setAttribute('aria-pressed', String(button.dataset.themeMode === root.dataset.theme));
-  });
-  $('#high-contrast-toggle').checked = highContrastEnabled;
+  root.dataset.highContrast = '';
   if (persist) {
     try {
-      localStorage.setItem(HIGH_CONTRAST_KEY, String(highContrastEnabled));
-      if (localStorage.getItem(THEME_KEY) === 'black') localStorage.setItem(THEME_KEY, 'dark');
-    } catch { /* The setting still applies for this page view. */ }
+      localStorage.setItem(THEME_KEY, normalized);
+      localStorage.removeItem('side-a-high-contrast-v1');
+    } catch { /* The page still changes theme if storage is unavailable. */ }
   }
   applyAccentColor(accentColor, false);
   $('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--paper').trim();
@@ -1009,8 +987,11 @@ function applyAccentColor(value = accentColor, persist = true) {
   const root = document.documentElement;
   root.style.setProperty('--green', accentColor);
   root.style.setProperty('--green-dark', darkenAccentColor(accentColor));
-  $('#accent-color-picker').value = accentColor;
-  $('#accent-color-value').textContent = accentColor.toUpperCase();
+  $('#accent-color-hex').value = accentColor.toUpperCase();
+  $('#accent-color-preview').style.backgroundColor = accentColor;
+  document.querySelectorAll('[data-accent-swatch]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.accentSwatch.toLowerCase() === accentColor));
+  });
   if (persist) {
     try { localStorage.setItem(ACCENT_COLOR_KEY, accentColor); } catch { /* The accent still applies for this page view. */ }
   }
@@ -3461,8 +3442,16 @@ $('#settings-panel').addEventListener('click', event => {
   const artistRatingButton = event.target.closest('[data-artist-rating-mode]');
   if (artistRatingButton) applyArtistRatingMode(artistRatingButton.dataset.artistRatingMode);
 });
-$('#high-contrast-toggle').addEventListener('change', event => applyHighContrast(event.target.checked));
-$('#accent-color-picker').addEventListener('input', event => applyAccentColor(event.target.value));
+$('#accent-color-hex').addEventListener('input', event => {
+  if (/^#[\da-f]{6}$/i.test(event.target.value)) applyAccentColor(event.target.value);
+});
+$('#accent-color-hex').addEventListener('change', event => {
+  if (!/^#[\da-f]{6}$/i.test(event.target.value)) event.target.value = accentColor.toUpperCase();
+});
+document.querySelector('.accent-palette').addEventListener('click', event => {
+  const swatch = event.target.closest('[data-accent-swatch]');
+  if (swatch) applyAccentColor(swatch.dataset.accentSwatch);
+});
 $('#accent-color-reset').addEventListener('click', () => applyAccentColor(DEFAULT_ACCENT_COLOR));
 document.addEventListener('pointerdown', event => {
   if ($('#settings-panel').open && !$('.settings-wrap').contains(event.target)) setSettingsOpen(false);
@@ -3495,7 +3484,6 @@ $('#new-song-matchup').addEventListener('click', chooseSongMatchup);
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
 $('#settings-account-slot').append($('#auth-signed-in'));
 applyTheme(document.documentElement.dataset.theme || 'dark', false);
-applyHighContrast(highContrastEnabled, false);
 applyAccentColor(accentColor, false);
 applyArtistRatingMode(artistRatingMode, false);
 if (syncAllSongRatings()) try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}

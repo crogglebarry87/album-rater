@@ -140,6 +140,7 @@ let activeSuggestionIndex = -1;
 let artistRequestId = 0;
 let supabaseClient = null;
 let currentUser = null;
+let currentProfileUsername = '';
 let accountShelfRequestId = 0;
 let passwordRecoveryMode = false;
 let activeStorageKey = STORAGE_KEY;
@@ -486,7 +487,7 @@ function updateAuthUI() {
     $('#auth-title').textContent = 'Your account';
     $('#auth-description').textContent = 'Your records and saved artists are connected to this account.';
     $('#auth-email-display').textContent = currentUser.email || 'Signed in';
-    $('#account-username').value = String(currentUser.user_metadata?.username || '');
+    $('#account-username').value = currentProfileUsername || String(currentUser.user_metadata?.username || '');
   } else if (configured) {
     $('#auth-title').textContent = authMode === 'signup' ? 'Create account' : 'Sign in';
     $('#auth-description').textContent = authMode === 'signup' ? 'Create an account to keep your shelf and ratings across devices.' : 'Sign in to keep your shelf and ratings with your account.';
@@ -496,12 +497,28 @@ function updateAuthUI() {
   }
 }
 
+async function loadOwnProfileUsername(user) {
+  if (!supabaseClient || !user?.id) return;
+  try {
+    const {data, error} = await supabaseClient.from('side_a_profiles')
+      .select('user_id, username').eq('user_id', user.id).maybeSingle();
+    if (error) throw error;
+    if (currentUser?.id !== user.id) return;
+    currentProfileUsername = String(data?.username || '').toLowerCase();
+    updateAuthUI();
+  } catch {
+    // Keep the auth metadata fallback if the profile table is unavailable.
+  }
+}
+
 async function loadAccountShelf(user, forceReload = false) {
   if (!forceReload && currentUser?.id === user?.id) return;
   const requestId = ++accountShelfRequestId;
   const guestRecords = records;
   const guestArtistList = savedArtists;
   currentUser = user;
+  currentProfileUsername = String(user.user_metadata?.username || '').toLowerCase();
+  void loadOwnProfileUsername(user);
   playbackProvider = normalizePlaybackProvider(user.user_metadata?.playback_provider || user.user_metadata?.catalog_provider || loadPlaybackProvider());
   try { localStorage.setItem(PLAYBACK_PROVIDER_KEY, playbackProvider); } catch {}
   activeStorageKey = `${STORAGE_KEY}:${user.id}`;
@@ -577,6 +594,7 @@ async function handleAuthSession(session) {
   if (!user) {
     accountShelfRequestId += 1;
     currentUser = null;
+    currentProfileUsername = '';
     playbackProvider = loadPlaybackProvider();
     passwordRecoveryMode = false;
     activeStorageKey = STORAGE_KEY;
@@ -683,9 +701,10 @@ async function saveUsername(event) {
   button.textContent = 'Saving…';
   accountMessage('#username-message', '');
   try {
-    const {data, error} = await supabaseClient.auth.updateUser({data: {...(currentUser.user_metadata || {}), username}});
+    const {data, error} = await supabaseClient.from('side_a_profiles')
+      .update({username}).eq('user_id', currentUser.id).select('username').single();
     if (error) throw error;
-    currentUser = data.user || {...currentUser, user_metadata: {...(currentUser.user_metadata || {}), username}};
+    currentProfileUsername = String(data.username || username).toLowerCase();
     updateAuthUI();
     accountMessage('#username-message', 'Username saved.', 'success');
   } catch (error) {
@@ -715,7 +734,7 @@ async function savePlaybackProvider(event) {
     status.className = 'auth-message success';
     return;
   }
-  const {data, error} = await supabaseClient.auth.updateUser({data: {...(currentUser.user_metadata || {}), playback_provider: provider}});
+  const {data, error} = await supabaseClient.auth.updateUser({data: {...(currentUser.user_metadata || {}), username: currentProfileUsername || currentUser.user_metadata?.username, playback_provider: provider}});
   if (error) {
     status.textContent = `Could not save preference: ${error.message}`;
     status.className = 'auth-message error';
@@ -1948,14 +1967,14 @@ function shareReleaseUrl(record) {
   url.hash = '';
   url.searchParams.set('sharedRelease', String(edition.id));
   url.searchParams.set('sharedRatings', encodeSharedRatings(edition.tracks || []));
-  url.searchParams.set('sharedBy', String(currentUser?.user_metadata?.username || '').toLowerCase() || currentSharedBy || 'Guest');
+  url.searchParams.set('sharedBy', currentProfileUsername || String(currentUser?.user_metadata?.username || '').toLowerCase() || currentSharedBy || 'Guest');
   return url.toString();
 }
 
 async function copyReleaseShareLink() {
   const record = currentDetailRecord();
   if (!record) return;
-  const username = String(currentUser?.user_metadata?.username || '').toLowerCase();
+  const username = currentProfileUsername || String(currentUser?.user_metadata?.username || '').toLowerCase();
   if (currentUser && !USERNAME_PATTERN.test(username)) {
     $('#share-release-status').textContent = 'Set a username in Account settings before sharing ratings.';
     return;
@@ -1991,6 +2010,15 @@ async function openSharedReleaseFromUrl() {
   }
   const sharedBy = params.get('sharedBy') || '';
   currentSharedBy = sharedBy === 'Guest' ? 'Guest' : USERNAME_PATTERN.test(sharedBy.toLowerCase()) ? sharedBy.toLowerCase() : '';
+  if (currentSharedBy && currentSharedBy !== 'Guest' && supabaseClient) {
+    try {
+      const {data} = await supabaseClient.from('side_a_public_usernames')
+        .select('username').eq('username', currentSharedBy).maybeSingle();
+      if (data?.username) currentSharedBy = String(data.username).toLowerCase();
+    } catch {
+      // Shared links keep working if the public username view is not available.
+    }
+  }
   try {
     const data = await requestCatalog(`${API}/lookup?id=${encodeURIComponent(collectionId)}&entity=song&limit=200`);
     const results = data.results || [];

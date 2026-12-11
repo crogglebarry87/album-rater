@@ -179,7 +179,27 @@ $$;
 revoke all on function public.side_a_community_ratings(text[], text[]) from public, anon, authenticated;
 
 alter table public.side_a_profiles enable row level security;
-revoke all on table public.side_a_profiles from anon, authenticated;
+revoke all on table public.side_a_profiles from public, anon, authenticated;
+
+drop policy if exists "Profiles visible only to owner" on public.side_a_profiles;
+create policy "Profiles visible only to owner"
+  on public.side_a_profiles for select to authenticated
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users update their own profile" on public.side_a_profiles;
+create policy "Users update their own profile"
+  on public.side_a_profiles for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+grant select (user_id, username) on table public.side_a_profiles to authenticated;
+grant update (username) on table public.side_a_profiles to authenticated;
+
+create or replace view public.side_a_public_usernames
+  with (security_barrier = true)
+  as select username || '' as username from public.side_a_profiles;
+revoke all on public.side_a_public_usernames from public, anon, authenticated;
+grant select on public.side_a_public_usernames to anon, authenticated;
 
 create or replace function public.sync_side_a_username()
 returns trigger

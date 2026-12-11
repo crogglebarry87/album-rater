@@ -1928,15 +1928,6 @@ async function openSharedReleaseFromUrl() {
   }
   const sharedBy = params.get('sharedBy') || '';
   currentSharedBy = sharedBy === 'Guest' ? 'Guest' : USERNAME_PATTERN.test(sharedBy.toLowerCase()) ? sharedBy.toLowerCase() : '';
-  if (currentSharedBy && currentSharedBy !== 'Guest' && supabaseClient) {
-    try {
-      const {data} = await supabaseClient.from('side_a_public_usernames')
-        .select('username').eq('username', currentSharedBy).maybeSingle();
-      if (data?.username) currentSharedBy = String(data.username).toLowerCase();
-    } catch {
-      // Shared links keep working if the public username view is not available.
-    }
-  }
   try {
     const data = await requestCatalog(`${API}/lookup?id=${encodeURIComponent(collectionId)}&entity=song&limit=200`);
     const results = data.results || [];

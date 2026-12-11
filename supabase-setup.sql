@@ -196,11 +196,7 @@ create policy "Users update their own profile"
 grant select (user_id, username) on table public.side_a_profiles to authenticated;
 grant update (username) on table public.side_a_profiles to authenticated;
 
-create or replace view public.side_a_public_usernames
-  with (security_barrier = true)
-  as select username || '' as username from public.side_a_profiles;
-revoke all on public.side_a_public_usernames from public, anon, authenticated;
-grant select on public.side_a_public_usernames to anon, authenticated;
+drop view if exists public.side_a_public_usernames;
 
 create or replace function public.sync_side_a_username()
 returns trigger

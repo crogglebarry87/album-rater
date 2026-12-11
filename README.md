@@ -50,7 +50,7 @@ If account settings reports `column side_a_collections.shelf_rows does not exist
 
 ## Deploy on Render
 
-This repository includes a `render.yaml` Blueprint for a Render Static Site. In Render, choose **New > Blueprint**, connect this Git repository, and apply the `side-a` service. Render builds the site files into `dist/` and publishes that folder. The build records its Git commit, which appears as a linked short hash in the site footer; local previews fall back to the latest `main` commit. The service is configured to deploy from `main`.
+This repository includes a `render.yaml` Blueprint for a Render Static Site. In Render, choose **New > Blueprint**, connect this Git repository, and apply the `side-a` service. Render builds the site files into `dist/` and publishes that folder. The build records its Git commit, which appears as a linked seven-character hash in the site footer; local previews fall back to the latest `main` commit. The service is configured to deploy from `main`.
 
 ## Files
 

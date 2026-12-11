@@ -10,6 +10,8 @@ const BORDER_THICKNESS_KEY = 'side-a-border-thickness-v1';
 const FONT_SIZE_KEY = 'side-a-font-size-v1';
 const REDUCE_MOTION_KEY = 'side-a-reduce-motion-v1';
 const COMPACT_SHELF_KEY = 'side-a-compact-shelf-v1';
+const SHOW_SHARED_USERNAME_KEY = 'side-a-show-username-in-shares-v1';
+const SHOW_RECENT_USERNAME_KEY = 'side-a-show-username-in-recent-v1';
 const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
 let accentColor = loadAccentColor();
@@ -19,6 +21,8 @@ let borderThickness = loadBorderThickness();
 let fontSizePercent = loadFontSizePercent();
 let reduceMotion = loadBooleanSetting(REDUCE_MOTION_KEY, false);
 let compactShelf = loadBooleanSetting(COMPACT_SHELF_KEY, false);
+let showUsernameInSharedRatings = loadBooleanSetting(SHOW_SHARED_USERNAME_KEY, true);
+let showUsernameInRecentlyRated = loadBooleanSetting(SHOW_RECENT_USERNAME_KEY, true);
 function loadArtistRatingMode() {
   try { return localStorage.getItem(ARTIST_RATING_KEY) === 'releases' ? 'releases' : 'songs'; }
   catch { return 'songs'; }
@@ -545,6 +549,7 @@ async function loadOwnProfileUsername(user) {
     if (currentUser?.id !== user.id) return;
     currentProfileUsername = String(data?.username || '').toLowerCase();
     updateAuthUI();
+    renderRecentlyRated();
   } catch {
     // Keep the auth metadata fallback if the profile table is unavailable.
   }
@@ -1162,6 +1167,19 @@ function applyCompactShelf(value = compactShelf, persist = true) {
     try { localStorage.setItem(COMPACT_SHELF_KEY, String(compactShelf)); } catch { /* Keep the setting for this page view. */ }
   }
 }
+
+function applyUsernamePrivacy(persist = true) {
+  $('#show-username-in-shares').checked = showUsernameInSharedRatings;
+  $('#show-username-in-recent').checked = showUsernameInRecentlyRated;
+  if (persist) {
+    try {
+      localStorage.setItem(SHOW_SHARED_USERNAME_KEY, String(showUsernameInSharedRatings));
+      localStorage.setItem(SHOW_RECENT_USERNAME_KEY, String(showUsernameInRecentlyRated));
+    } catch { /* Keep privacy choices for this page view. */ }
+  }
+  renderRecentlyRated();
+}
+
 function applyArtistRatingMode(mode, persist = true) {
   artistRatingMode = mode === 'releases' ? 'releases' : 'songs';
   document.querySelectorAll('[data-artist-rating-mode]').forEach(button => {
@@ -2051,7 +2069,11 @@ function shareReleaseUrl(record) {
   url.hash = '';
   url.searchParams.set('sharedRelease', String(edition.id));
   url.searchParams.set('sharedRatings', encodeSharedRatings(edition.tracks || []));
-  url.searchParams.set('sharedBy', currentProfileUsername || String(currentUser?.user_metadata?.username || '').toLowerCase() || currentSharedBy || 'Guest');
+  if (showUsernameInSharedRatings) {
+    url.searchParams.set('sharedBy', currentProfileUsername || String(currentUser?.user_metadata?.username || '').toLowerCase() || currentSharedBy || 'Guest');
+  } else {
+    url.searchParams.delete('sharedBy');
+  }
   return url.toString();
 }
 
@@ -2220,6 +2242,57 @@ async function getPopularCatalogItems() {
   })).filter(album => album.collectionId && album.collectionName);
   const artists = seeds.map(seed => popularArtistFromSeed(seed, 'itunes')).filter(Boolean);
   return {albums, artists: artists.filter((artist, index) => artists.findIndex(item => item.artistId === artist.artistId) === index)};
+}
+
+function recentlyRatedAt(record) {
+  const timestamps = uniqueTrackEntries([record])
+    .filter(({track}) => track.rating != null)
+    .map(({track}) => Number(track.ratedAt))
+    .filter(Number.isFinite);
+  return timestamps.length ? Math.max(...timestamps) : Number(record.addedAt) || 0;
+}
+
+function recentlyRatedMarkup(record) {
+  const info = scoreInfo(record);
+  const kind = String(record.type || 'ALBUM').toUpperCase();
+  const average = info.average == null ? 'No average' : `${formatAverage(info.average)} / 10`;
+  const cover = record.artwork
+    ? `<img src="${escapeAttr(artwork(record.artwork, 180))}" alt="" loading="lazy">`
+    : `<span class="recent-release-fallback" aria-hidden="true">${escapeHTML([...record.title][0] || 'A')}</span>`;
+  const label = `Open ${record.title} by ${record.artist}. Average ${average}. ${info.count} of ${info.total} tracks rated.`;
+  return `<button class="recent-release-card" type="button" data-open-recent-release="${escapeAttr(record.id)}" aria-label="${escapeAttr(label)}">${cover}<span class="recent-release-copy"><strong title="${escapeAttr(record.title)}">${escapeHTML(record.title)}</strong><small>${escapeHTML(record.artist)}</small><span class="recent-release-meta"><span>${escapeHTML(kind)}</span><span>${info.count}/${info.total} · ${Math.round(info.count / info.total * 100)}% rated</span><b>${escapeHTML(average)}</b></span></span></button>`;
+}
+
+function updateRecentlyRatedScroll() {
+  const viewport = $('#recently-rated-viewport');
+  const track = $('#recently-rated-track');
+  const group = track.firstElementChild;
+  if (!group) return;
+  const distance = Math.max(0, group.scrollWidth - viewport.clientWidth);
+  track.style.setProperty('--recent-scroll-distance', `${-distance}px`);
+  track.style.animationDuration = `${Math.max(36, distance / 9)}s`;
+}
+
+function renderRecentlyRated() {
+  const section = $('#recently-rated-section');
+  if (!section) return;
+  const releases = records.filter(record => {
+    const info = scoreInfo(record);
+    return info.total > 0 && info.count / info.total >= 0.75;
+  }).sort((a, b) => recentlyRatedAt(b) - recentlyRatedAt(a));
+  const track = $('#recently-rated-track');
+  const usernameNode = $('#recently-rated-username');
+  const username = currentProfileUsername || String(currentUser?.user_metadata?.username || '').toLowerCase();
+  const showUsername = Boolean(currentUser && showUsernameInRecentlyRated && USERNAME_PATTERN.test(username));
+  usernameNode.hidden = !showUsername;
+  usernameNode.textContent = showUsername ? `@${username}` : '';
+  section.hidden = releases.length === 0;
+  if (!releases.length) {
+    track.replaceChildren();
+    return;
+  }
+  track.innerHTML = `<div class="recently-rated-group">${releases.map(recentlyRatedMarkup).join('')}</div>`;
+  updateRecentlyRatedScroll();
 }
 
 function renderPopularDiscover() {
@@ -2619,6 +2692,7 @@ function renderLibrary() {
   $('#shelf-count').textContent = activeFilter === 'all' ? visible.length + savedArtists.length : visible.length;
   renderShelfRows(visible);
   renderArtistScores();
+  renderRecentlyRated();
   if ($('#stats-page')) renderStats();
   const empty = $('#empty-state');
   empty.classList.toggle('visible', visible.length === 0 && (activeFilter !== 'all' ? records.length > 0 : savedArtists.length === 0));
@@ -2643,7 +2717,10 @@ function setPage(page) {
   $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : {rated: 'Rated', unrated: 'In progress'}[activeFilter]) : activePage === 'stats' ? 'Stats' : activePage === 'matchup' ? 'Compare songs' : 'Find music';
   if (activePage === 'stats') renderStats();
   if (activePage === 'matchup') chooseSongMatchup();
-  if (activePage === 'discover' && !discoverHasSearched) void loadPopularDiscover();
+  if (activePage === 'discover') {
+    renderRecentlyRated();
+    if (!discoverHasSearched) void loadPopularDiscover();
+  }
   window.scrollTo(0, 0);
 }
 
@@ -2749,8 +2826,11 @@ function writeSavedTrackRating(song, rating) {
   const track = edition?.tracks.find(item => String(item.id) === song.trackId);
   if (!track) return false;
   const key = trackMatchKey(track, record);
+  const ratedAt = rating == null ? null : Date.now();
   const updateTrack = savedTrack => {
     savedTrack.rating = rating;
+    if (ratedAt == null) delete savedTrack.ratedAt;
+    else savedTrack.ratedAt = ratedAt;
     delete savedTrack.matchupCount;
     delete savedTrack.matchupRatingDeviation;
     delete savedTrack.matchupVolatility;
@@ -3201,6 +3281,11 @@ $('#popular-section').addEventListener('click', event => {
   }
   const artistButton = event.target.closest('[data-artist-id]');
   if (artistButton) openArtist(artistButton.dataset.artistId);
+});
+$('#recently-rated-viewport').addEventListener('click', event => {
+  const button = event.target.closest('[data-open-recent-release]');
+  const record = records.find(item => String(item.id) === button?.dataset.openRecentRelease);
+  if (record) openRecord(record.id);
 });
 $('#artist-back').addEventListener('click', () => setPage(artistReturnPage));
 $('#artist-save-button').addEventListener('click', () => {
@@ -3703,6 +3788,15 @@ $('#border-thickness').addEventListener('input', event => applyBorderThickness(e
 $('#font-size').addEventListener('input', event => applyFontSize(event.target.value));
 $('#reduce-motion').addEventListener('change', event => applyReduceMotion(event.target.checked));
 $('#compact-shelf').addEventListener('change', event => applyCompactShelf(event.target.checked));
+$('#show-username-in-shares').addEventListener('change', event => {
+  showUsernameInSharedRatings = event.target.checked;
+  applyUsernamePrivacy();
+});
+$('#show-username-in-recent').addEventListener('change', event => {
+  showUsernameInRecentlyRated = event.target.checked;
+  applyUsernamePrivacy();
+});
+window.addEventListener('resize', updateRecentlyRatedScroll, {passive: true});
 document.addEventListener('pointerdown', event => {
   if ($('#settings-panel').open && !$('.settings-wrap').contains(event.target)) setSettingsOpen(false);
 });
@@ -3740,6 +3834,7 @@ applyBorderThickness(borderThickness, false);
 applyFontSize(fontSizePercent, false);
 applyReduceMotion(reduceMotion, false);
 applyCompactShelf(compactShelf, false);
+applyUsernamePrivacy(false);
 applyArtistRatingMode(artistRatingMode, false);
 if (syncAllSongRatings()) try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}
 renderLibrary();

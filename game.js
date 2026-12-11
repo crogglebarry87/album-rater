@@ -1922,7 +1922,7 @@ async function refreshCommunityRating(element, kind, entityId) {
     if (!element.isConnected || element.dataset.requestId !== requestId || element.dataset.entityId !== String(entityId) || element.dataset.viewerId !== String(currentUser?.id)) return;
     element.textContent = rating
       ? `Other listeners’ average: ${formatAverage(Number(rating.average))} / 10 · ${rating.users} users`
-      : 'Community average appears after 3 other users rate this.';
+      : 'Community average appears after one other signed-in user rates this.';
   } catch {
     if (element.isConnected && element.dataset.requestId === requestId && element.dataset.viewerId === String(currentUser?.id)) element.textContent = 'Community average unavailable.';
   }

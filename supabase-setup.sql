@@ -132,7 +132,7 @@ as $$
     select release_id, round(avg(average), 2) as average, count(*) as users
     from per_user_release
     group by release_id
-    having count(*) >= 3
+    having count(*) >= 1
   ),
   unique_artist_tracks as (
     select user_id, artist_id, track_key, avg(rating) as rating
@@ -149,7 +149,7 @@ as $$
     select artist_id, round(avg(average), 2) as average, count(*) as users
     from per_user_artist
     group by artist_id
-    having count(*) >= 3
+    having count(*) >= 1
   )
   select jsonb_build_object(
     'releases', coalesce((

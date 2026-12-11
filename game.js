@@ -2163,29 +2163,39 @@ async function searchArtists(query) {
 }
 
 async function fetchPopularAlbumSeeds() {
-  const chartUrl = 'https://rss.applemarketingtools.com/api/v2/us/music/most-played/12/albums.json';
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    let response;
+  const chartUrls = [
+    'https://rss.marketingtools.apple.com/api/v2/us/music/most-played/12/albums.json',
+    'https://rss.applemarketingtools.com/api/v2/us/music/most-played/12/albums.json'
+  ];
+  for (const chartUrl of chartUrls) {
     try {
-      response = await fetch(chartUrl, {signal: controller.signal});
-    } finally {
-      clearTimeout(timeout);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      let response;
+      try {
+        response = await fetch(chartUrl, {signal: controller.signal});
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (!response.ok) throw new Error(`Apple's chart feed returned ${response.status}.`);
+      const payload = await response.json();
+      const results = payload.feed?.results || payload.results || payload.data;
+      if (Array.isArray(results) && results.some(seed => {
+        const details = popularSeedDetails(seed);
+        return details.name && popularReleaseId(details);
+      })) return results;
+    } catch (error) {
+      console.warn('An Apple chart feed was unavailable; trying the next source.', error);
     }
-    if (!response.ok) throw new Error(`Apple's chart feed returned ${response.status}.`);
-    const payload = await response.json();
-    const results = payload.feed?.results || payload.results;
-    if (Array.isArray(results) && results.some(seed => {
-      const details = popularSeedDetails(seed);
-      return details.name && popularReleaseId(details);
-    })) return results;
-  } catch (error) {
-    console.warn('The current Apple chart feed was unavailable; trying the iTunes RSS feed.', error);
   }
 
   const feed = await requestCatalog('https://itunes.apple.com/us/rss/topalbums/limit=12/json', true);
-  return feed.feed?.results || [];
+  const results = feed.feed?.results || feed.results || [];
+  if (Array.isArray(results) && results.some(seed => {
+    const details = popularSeedDetails(seed);
+    return details.name && popularReleaseId(details);
+  })) return results;
+  throw new Error('Apple’s popular album feeds returned no usable releases. Try a search instead.');
 }
 
 function popularArtistId(seed) {
@@ -2206,13 +2216,14 @@ function popularReleaseId(seed) {
 }
 
 function popularSeedDetails(seed) {
+  seed = seed?.attributes ? {...seed, ...seed.attributes} : seed;
   const artist = seed.artistName || seed['im:artist']?.label || '';
   const genre = seed.genres?.[0];
   const artwork = seed.artworkUrl100 || seed.artworkUrl || appleArtwork(seed.artwork?.url, 100) || seed['im:image']?.at(-1)?.label || '';
   return {
     name: seed.name || seed.title || seed['im:name']?.label || '',
     artistName: artist,
-    artistId: seed.artistId || seed['im:artist']?.attributes?.href || '',
+    artistId: seed.artistId || seed.primaryArtists?.[0]?.id || seed['im:artist']?.attributes?.href || '',
     artistUrl: seed.artistUrl || '',
     id: seed.id?.attributes?.['im:id'] || seed.id || '',
     url: seed.url || '',
@@ -2240,7 +2251,25 @@ async function getPopularCatalogItems() {
     artistId: popularArtistId(seed) || null, artworkUrl100: seed.artworkUrl100, releaseDate: seed.releaseDate,
     trackCount: seed.trackCount, collectionType: 'album'
   })).filter(album => album.collectionId && album.collectionName);
-  const artists = seeds.map(seed => popularArtistFromSeed(seed, 'itunes')).filter(Boolean);
+  const unresolvedSeeds = seeds.filter(seed => !popularArtistId(seed) && popularReleaseId(seed));
+  const artistsByRelease = new Map();
+  if (unresolvedSeeds.length) {
+    try {
+      const params = new URLSearchParams({id: unresolvedSeeds.map(popularReleaseId).join(','), entity: 'album', limit: '200'});
+      const lookup = await requestCatalog(`${API}/lookup?${params}`);
+      for (const item of lookup.results || []) {
+        if (item.collectionId && item.artistId && item.artistName) {
+          artistsByRelease.set(String(item.collectionId), {artistId: String(item.artistId), artistName: item.artistName});
+        }
+      }
+    } catch (error) {
+      console.warn('Could not fill in chart artist IDs from the iTunes catalog.', error);
+    }
+  }
+  const artists = seeds.map(seed => {
+    const catalogArtist = artistsByRelease.get(popularReleaseId(seed));
+    return popularArtistFromSeed(catalogArtist ? {...seed, ...catalogArtist} : seed, 'itunes');
+  }).filter(Boolean);
   return {albums, artists: artists.filter((artist, index) => artists.findIndex(item => item.artistId === artist.artistId) === index)};
 }
 

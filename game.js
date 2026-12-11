@@ -2494,14 +2494,20 @@ function ratedShelfSongs() {
     }));
 }
 
-const MATCHUP_ELO_K_FACTOR = 64;
+const MATCHUP_ELO_K_FACTOR_LOW = 96;
+const MATCHUP_ELO_K_FACTOR_HIGH = 32;
 const MATCHUP_ELO_POINTS_PER_RATING_POINT = 400;
+
+function matchupEloKFactor(song) {
+  const ratingProgress = (Math.max(1, Math.min(10, song.rating)) - 1) / 9;
+  return MATCHUP_ELO_K_FACTOR_LOW + (MATCHUP_ELO_K_FACTOR_HIGH - MATCHUP_ELO_K_FACTOR_LOW) * ratingProgress;
+}
 
 function matchupEloUpdate(player, opponent, result) {
   const ratingDifference = (player.rating - opponent.rating) * MATCHUP_ELO_POINTS_PER_RATING_POINT;
   const expected = 1 / (1 + 10 ** (-ratingDifference / 400));
   const currentCents = Math.round(player.rating * 100);
-  const nextCents = Math.max(100, Math.min(1000, Math.round(currentCents + MATCHUP_ELO_K_FACTOR * (result - expected) * 100 / MATCHUP_ELO_POINTS_PER_RATING_POINT)));
+  const nextCents = Math.max(100, Math.min(1000, Math.round(currentCents + matchupEloKFactor(player) * (result - expected) * 100 / MATCHUP_ELO_POINTS_PER_RATING_POINT)));
   return {rating: nextCents / 100, change: (nextCents - currentCents) / 100};
 }
 

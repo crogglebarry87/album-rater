@@ -161,7 +161,13 @@ async function showBuildCommit() {
     link.href = `https://github.com/crogglebarry87/album-rater/commit/${commit}`;
     link.title = `View commit ${commit}`;
   } catch {
-    const commit = '8384454';
+    let commit = '8384454';
+    try {
+      const response = await fetch('https://api.github.com/repos/crogglebarry87/album-rater/commits/main', {cache: 'no-store'});
+      if (!response.ok) throw new Error('Latest commit unavailable');
+      const latestCommit = String((await response.json()).sha || '');
+      if (/^[\da-f]{7,40}$/i.test(latestCommit)) commit = latestCommit;
+    } catch {}
     link.textContent = commit;
     link.href = `https://github.com/crogglebarry87/album-rater/commit/${commit}`;
     link.title = `View commit ${commit}`;

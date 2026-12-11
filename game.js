@@ -455,6 +455,7 @@ function bindPasswordToggle(inputId, toggleId, label) {
 function updateAuthUI() {
   const configured = Boolean(supabaseClient);
   const signedIn = Boolean(currentUser);
+  $('#sign-in-button').hidden = signedIn;
   $('#auth-config-note').hidden = configured;
   $('#auth-form-panel').hidden = !configured || signedIn || passwordRecoveryMode;
   $('#auth-signed-in').hidden = !signedIn || passwordRecoveryMode;
@@ -3347,6 +3348,12 @@ $('#album-dialog').addEventListener('click', event => {
 $('#album-dialog').addEventListener('close', () => { currentRecordId = null; currentPreviewRecord = null; currentSharedRelease = false; currentSharedBy = ''; currentEditionId = null; editionLookupRequestId++; reorderMode = false; });
 $('#account-settings-button').addEventListener('click', () => {
   setSettingsOpen(false);
+  authMessage('');
+  updateAuthUI();
+  $('#auth-dialog').showModal();
+});
+$('#sign-in-button').addEventListener('click', () => {
+  authMode = 'signin';
   authMessage('');
   updateAuthUI();
   $('#auth-dialog').showModal();

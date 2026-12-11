@@ -168,7 +168,7 @@ async function showBuildCommit() {
       const latestCommit = String((await response.json()).sha || '');
       if (/^[\da-f]{7,40}$/i.test(latestCommit)) commit = latestCommit;
     } catch {}
-    link.textContent = commit;
+    link.textContent = commit.slice(0, 7);
     link.href = `https://github.com/crogglebarry87/album-rater/commit/${commit}`;
     link.title = `View commit ${commit}`;
   }

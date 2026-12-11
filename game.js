@@ -1891,7 +1891,10 @@ async function getCommunityRating(kind, entityId) {
   if (cached && cached.expiresAt > Date.now()) return cached.value;
   if (communityRatingRequests.has(key)) return communityRatingRequests.get(key);
   const request = (async () => {
-    const {data, error} = await supabaseClient.functions.invoke('community-ratings', {body: {kind, entityId: String(entityId)}});
+    const {data, error} = await supabaseClient.rpc('side_a_community_ratings', {
+      requested_release_ids: kind === 'release' ? [String(entityId)] : [],
+      requested_artist_ids: kind === 'artist' ? [String(entityId)] : []
+    });
     if (error) throw error;
     const section = kind === 'release' ? 'releases' : 'artists';
     const value = data?.[section]?.[String(entityId)] || null;

@@ -176,7 +176,8 @@ as $$
   select public.side_a_community_ratings_for_user(auth.uid(), requested_release_ids, requested_artist_ids);
 $$;
 
-revoke all on function public.side_a_community_ratings(text[], text[]) from public, anon, authenticated;
+revoke all on function public.side_a_community_ratings(text[], text[]) from public, anon;
+grant execute on function public.side_a_community_ratings(text[], text[]) to authenticated;
 
 alter table public.side_a_profiles enable row level security;
 revoke all on table public.side_a_profiles from public, anon, authenticated;

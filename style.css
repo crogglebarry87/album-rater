@@ -581,3 +581,4 @@ html[data-theme="dark"] .remove-button.add-record-button{color:var(--green)}
 .shared-rating-byline{margin-top:7px;color:var(--muted);font:10px var(--mono)}
 .account-settings-section>p{margin:5px 0 9px;color:var(--muted);font-size:10px;line-height:1.45}
 .page-footer a{color:inherit;text-decoration:none}.page-footer a:hover{text-decoration:underline}
+.sign-in-button[hidden]{display:none}

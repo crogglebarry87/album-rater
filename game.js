@@ -2546,10 +2546,10 @@ function formatMatchupChange(value) {
 function matchupSongCard(song, choice) {
   const playback = trackPlaybackLink(song.record, song.track);
   const choiceMarkup = songMatchup.completed
-    ? '<div class="matchup-choice-button">Rating updated</div>'
+    ? `<div class="matchup-choice-button">Applied ${songMatchup.appliedChanges[choice] < 0 ? '−' : '+'}${formatMatchupChange(songMatchup.appliedChanges[choice])}</div>`
     : (() => {
         const {winnerUpdate, loserUpdate} = songMatchup.outcomes[choice];
-        return `<button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${formatMatchupChange(winnerUpdate.change)} / −${formatMatchupChange(-loserUpdate.change)}</small></button>`;
+        return `<button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>You +${formatMatchupChange(winnerUpdate.change)} · Other −${formatMatchupChange(-loserUpdate.change)}</small></button>`;
       })();
   return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><div class="matchup-song-title-row"><h2>${escapeHTML(song.name)}</h2><a class="track-play-link" href="${escapeAttr(playback.url)}" target="_self" aria-label="Open ${escapeAttr(song.name)} in ${playback.service}" title="Open in ${playback.service}">▶</a></div><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p>${choiceMarkup}</article>`;
 }
@@ -2629,6 +2629,11 @@ function applySongMatchupChoice(choice) {
   const outcome = songMatchup.outcomes?.[choice] || matchupOutcome(songMatchup.songs, choice);
   if (writeSavedTrackRating(outcome.winner, outcome.winnerUpdate.rating) &&
       writeSavedTrackRating(outcome.loser, outcome.loserUpdate.rating)) {
+    const changesByKey = new Map([
+      [outcome.winner.key, outcome.winnerUpdate.change],
+      [outcome.loser.key, outcome.loserUpdate.change]
+    ]);
+    songMatchup.appliedChanges = songMatchup.songs.map(song => changesByKey.get(song.key));
     outcome.winner.rating = outcome.winnerUpdate.rating;
     outcome.loser.rating = outcome.loserUpdate.rating;
     songMatchup.completed = true;

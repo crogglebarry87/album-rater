@@ -2527,9 +2527,14 @@ function formatMatchupChange(value) {
 }
 
 function matchupSongCard(song, choice) {
-  const {winnerUpdate, loserUpdate} = songMatchup.outcomes[choice];
   const playback = trackPlaybackLink(song.record, song.track);
-  return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><div class="matchup-song-title-row"><h2>${escapeHTML(song.name)}</h2><a class="track-play-link" href="${escapeAttr(playback.url)}" target="_self" aria-label="Open ${escapeAttr(song.name)} in ${playback.service}" title="Open in ${playback.service}">▶</a></div><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${formatMatchupChange(winnerUpdate.change)} / −${formatMatchupChange(-loserUpdate.change)}</small></button></article>`;
+  const choiceMarkup = songMatchup.completed
+    ? '<div class="matchup-choice-button">Rating updated</div>'
+    : (() => {
+        const {winnerUpdate, loserUpdate} = songMatchup.outcomes[choice];
+        return `<button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${formatMatchupChange(winnerUpdate.change)} / −${formatMatchupChange(-loserUpdate.change)}</small></button>`;
+      })();
+  return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><div class="matchup-song-title-row"><h2>${escapeHTML(song.name)}</h2><a class="track-play-link" href="${escapeAttr(playback.url)}" target="_self" aria-label="Open ${escapeAttr(song.name)} in ${playback.service}" title="Open in ${playback.service}">▶</a></div><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p>${choiceMarkup}</article>`;
 }
 
 function renderSongMatchup(message = '') {
@@ -2538,7 +2543,8 @@ function renderSongMatchup(message = '') {
     container.innerHTML = `<div class="matchup-empty">${escapeHTML(message || 'Rate at least two songs on your shelf to start comparing.')}</div>`;
     return;
   }
-  songMatchup.outcomes = [matchupOutcome(songMatchup.songs, 0), matchupOutcome(songMatchup.songs, 1)];
+  songMatchup.outcomes = songMatchup.completed ? [] : [matchupOutcome(songMatchup.songs, 0), matchupOutcome(songMatchup.songs, 1)];
+  $('#new-song-matchup').textContent = songMatchup.completed ? 'Next matchup' : 'New matchup';
   const [first, second] = songMatchup.songs;
   container.innerHTML = `${matchupSongCard(first, 0)}<div class="matchup-versus" aria-hidden="true">VS</div>${matchupSongCard(second, 1)}`;
 }
@@ -2606,8 +2612,11 @@ function applySongMatchupChoice(choice) {
   const outcome = songMatchup.outcomes?.[choice] || matchupOutcome(songMatchup.songs, choice);
   if (writeSavedTrackRating(outcome.winner, outcome.winnerUpdate.rating) &&
       writeSavedTrackRating(outcome.loser, outcome.loserUpdate.rating)) {
+    outcome.winner.rating = outcome.winnerUpdate.rating;
+    outcome.loser.rating = outcome.loserUpdate.rating;
+    songMatchup.completed = true;
     saveRecords();
-    chooseSongMatchup();
+    renderSongMatchup();
   }
 }
 

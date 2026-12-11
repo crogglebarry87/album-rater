@@ -2494,9 +2494,36 @@ function ratedShelfSongs() {
     }));
 }
 
+const MATCHUP_ELO_K_FACTOR = 32;
+const MATCHUP_ELO_POINTS_PER_RATING_POINT = 200;
+
+function matchupEloUpdate(player, opponent, result) {
+  const ratingDifference = (player.rating - opponent.rating) * MATCHUP_ELO_POINTS_PER_RATING_POINT;
+  const expected = 1 / (1 + 10 ** (-ratingDifference / 400));
+  const currentCents = Math.round(player.rating * 100);
+  const nextCents = Math.max(100, Math.min(1000, Math.round(currentCents + MATCHUP_ELO_K_FACTOR * (result - expected) * 100 / MATCHUP_ELO_POINTS_PER_RATING_POINT)));
+  return {rating: nextCents / 100, change: (nextCents - currentCents) / 100};
+}
+
+function matchupOutcome(songs, choice) {
+  const winner = songs[choice];
+  const loser = songs[choice === 0 ? 1 : 0];
+  return {
+    winner,
+    loser,
+    winnerUpdate: matchupEloUpdate(winner, loser, 1),
+    loserUpdate: matchupEloUpdate(loser, winner, 0)
+  };
+}
+
+function formatMatchupChange(value) {
+  return Math.abs(value).toFixed(2).replace(/\.?0+$/, '') || '0';
+}
+
 function matchupSongCard(song, choice) {
+  const {winnerUpdate, loserUpdate} = songMatchup.outcomes[choice];
   const playback = trackPlaybackLink(song.record, song.track);
-  return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><div class="matchup-song-title-row"><h2>${escapeHTML(song.name)}</h2><a class="track-play-link" href="${escapeAttr(playback.url)}" target="_self" aria-label="Open ${escapeAttr(song.name)} in ${playback.service}" title="Open in ${playback.service}">▶</a></div><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">I prefer this song</button></article>`;
+  return `<article class="matchup-song-card"><div class="matchup-song-art">${song.artwork ? `<img src="${escapeAttr(artwork(song.artwork, 300))}" alt="" loading="lazy">` : '<span aria-hidden="true">A</span>'}</div><div class="matchup-song-rating">${formatAverage(song.rating)} <small>/ 10</small></div><div class="matchup-song-title-row"><h2>${escapeHTML(song.name)}</h2><a class="track-play-link" href="${escapeAttr(playback.url)}" target="_self" aria-label="Open ${escapeAttr(song.name)} in ${playback.service}" title="Open in ${playback.service}">▶</a></div><p>${escapeHTML(song.artist)}<br>${escapeHTML(song.release)}</p><button type="button" class="matchup-choice-button" data-song-matchup-choice="${choice}">This song is better <small>+${formatMatchupChange(winnerUpdate.change)} / −${formatMatchupChange(-loserUpdate.change)}</small></button></article>`;
 }
 
 function renderSongMatchup(message = '') {
@@ -2505,6 +2532,7 @@ function renderSongMatchup(message = '') {
     container.innerHTML = `<div class="matchup-empty">${escapeHTML(message || 'Rate at least two songs on your shelf to start comparing.')}</div>`;
     return;
   }
+  songMatchup.outcomes = [matchupOutcome(songMatchup.songs, 0), matchupOutcome(songMatchup.songs, 1)];
   const [first, second] = songMatchup.songs;
   container.innerHTML = `${matchupSongCard(first, 0)}<div class="matchup-versus" aria-hidden="true">VS</div>${matchupSongCard(second, 1)}`;
 }
@@ -2556,9 +2584,41 @@ function chooseSongMatchup() {
   renderSongMatchup();
 }
 
+function writeSavedTrackRating(song, rating) {
+  const record = records.find(item => String(item.id) === song.recordId);
+  if (!record) return false;
+  const edition = releaseEditions(record).find(item => (item.tracks || []).some(track => String(track.id) === song.trackId));
+  const track = edition?.tracks.find(item => String(item.id) === song.trackId);
+  if (!track) return false;
+  const key = trackMatchKey(track, record);
+  const updateTrack = savedTrack => {
+    savedTrack.rating = rating;
+    delete savedTrack.matchupCount;
+    delete savedTrack.matchupRatingDeviation;
+    delete savedTrack.matchupVolatility;
+  };
+  if (!key) {
+    updateTrack(track);
+    return true;
+  }
+  for (const savedRecord of records) {
+    for (const savedEdition of releaseEditions(savedRecord)) {
+      for (const savedTrack of savedEdition.tracks || []) {
+        if (trackMatchKey(savedTrack, savedRecord) === key) updateTrack(savedTrack);
+      }
+    }
+  }
+  return true;
+}
+
 function applySongMatchupChoice(choice) {
   if (![0, 1].includes(choice) || !songMatchup?.songs[choice]) return;
-  chooseSongMatchup();
+  const outcome = songMatchup.outcomes?.[choice] || matchupOutcome(songMatchup.songs, choice);
+  if (writeSavedTrackRating(outcome.winner, outcome.winnerUpdate.rating) &&
+      writeSavedTrackRating(outcome.loser, outcome.loserUpdate.rating)) {
+    saveRecords();
+    chooseSongMatchup();
+  }
 }
 
 async function openArtist(artistOrId, returnPage = activePage) {
@@ -2886,7 +2946,7 @@ function setRating(trackId, rating) {
   const edition = activeReleaseEdition(record);
   const track = (edition.tracks || []).find(item => String(item.id) === String(trackId));
   if (!track) return;
-  writeSavedTrackRating({recordId: String(record.id), trackId: String(track.id)}, rating == null ? null : Number(rating), 0, null);
+  writeSavedTrackRating({recordId: String(record.id), trackId: String(track.id)}, rating == null ? null : Number(rating));
   saveRecords();
 }
 

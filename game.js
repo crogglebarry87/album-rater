@@ -362,7 +362,7 @@ function saveCloudRecords(userId, albums = records, artists = savedArtists) {
   const shelfRowsSnapshot = JSON.parse(JSON.stringify(shelfRows));
   cloudSaveQueue = cloudSaveQueue.catch(() => {}).then(async () => {
     if (!currentUser || currentUser.id !== userId) return;
-    $('#account-sync-status').textContent = 'Saving your shelf…';
+    setAccountSyncStatus('Saving your shelf…');
     const controller = new AbortController();
     let timeout;
     const payload = {user_id: userId, albums: snapshot, artists: artistSnapshot, updated_at: new Date().toISOString()};
@@ -390,14 +390,14 @@ function saveCloudRecords(userId, albums = records, artists = savedArtists) {
     const {error} = result;
     if (error) throw error;
     if (currentUser?.id === userId) {
-      $('#account-sync-status').textContent = cloudShelfRowsSupported
+      setAccountSyncStatus(cloudShelfRowsSupported
         ? 'Your shelf is synced to your account.'
-        : 'Your records are synced. Run the updated Supabase setup SQL to sync shelf rows.';
+        : 'Your records are synced. Run the updated Supabase setup SQL to sync shelf rows.');
       $('#retry-cloud-shelf').hidden = true;
     }
   }).catch(error => {
     if (currentUser?.id === userId) {
-      $('#account-sync-status').textContent = `Sync failed: ${error.message}`;
+      setAccountSyncStatus(`Sync failed: ${error.message}`);
       $('#retry-cloud-shelf').hidden = false;
     }
   });
@@ -429,6 +429,27 @@ function accountMessage(selector, message, kind = '') {
   const node = $(selector);
   node.textContent = message;
   node.className = `auth-message ${kind}`;
+}
+
+function updateRatingStorageNotice(status = $('#account-sync-status')?.textContent || '') {
+  const notice = $('#rating-storage-notice');
+  if (!notice) return;
+  if (!currentUser) {
+    notice.textContent = 'YOUR RATINGS ARE SAVED ON THIS DEVICE · NOT IN CLOUD';
+  } else if (/^(Cloud shelf unavailable|Sync failed|Could not sign out|Account deleted)/i.test(status)) {
+    notice.textContent = 'CLOUD SYNC FAILED · LATEST RATINGS SAVED LOCALLY';
+  } else if (/^Saving/i.test(status)) {
+    notice.textContent = 'SAVING YOUR RATINGS TO THE CLOUD';
+  } else if (/^Your (shelf is|records are) synced/i.test(status)) {
+    notice.textContent = 'YOUR RATINGS ARE SAVED TO THE CLOUD';
+  } else {
+    notice.textContent = 'CHECKING CLOUD SYNC STATUS';
+  }
+}
+
+function setAccountSyncStatus(message) {
+  $('#account-sync-status').textContent = message;
+  updateRatingStorageNotice(message);
 }
 
 function isMissingShelfRowsColumn(error) {
@@ -500,6 +521,7 @@ function updateAuthUI() {
     $('#auth-switch').textContent = authMode === 'signup' ? 'Already have an account? Sign in' : 'New to Side A? Create an account';
     $('#auth-password').autocomplete = authMode === 'signup' ? 'new-password' : 'current-password';
   }
+  updateRatingStorageNotice();
 }
 
 async function loadOwnProfileUsername(user) {
@@ -531,7 +553,7 @@ async function loadAccountShelf(user, forceReload = false) {
   const cachedRecords = loadRecords(activeStorageKey);
   const cachedArtists = loadSavedArtists(activeArtistStorageKey);
   updateAuthUI();
-  $('#account-sync-status').textContent = 'Loading your saved shelf…';
+  setAccountSyncStatus('Loading your saved shelf…');
   $('#retry-cloud-shelf').hidden = true;
 
   const controller = new AbortController();
@@ -567,7 +589,7 @@ async function loadAccountShelf(user, forceReload = false) {
     const message = error.name === 'AbortError' || error.name === 'TimeoutError'
       ? 'The request timed out. Check your connection and try again.'
       : error.message;
-    $('#account-sync-status').textContent = `Cloud shelf unavailable: ${message}`;
+    setAccountSyncStatus(`Cloud shelf unavailable: ${message}`);
     $('#retry-cloud-shelf').hidden = false;
     renderLibrary();
     return;
@@ -577,9 +599,9 @@ async function loadAccountShelf(user, forceReload = false) {
     records = data.albums;
     savedArtists = Array.isArray(data.artists) ? data.artists : [];
     if (Array.isArray(data.shelf_rows)) shelfRows = normalizeShelfRows(data.shelf_rows);
-    $('#account-sync-status').textContent = cloudShelfRowsSupported
+    setAccountSyncStatus(cloudShelfRowsSupported
       ? 'Your shelf is synced to your account.'
-      : 'Your records are synced. Run the updated Supabase setup SQL to sync shelf rows.';
+      : 'Your records are synced. Run the updated Supabase setup SQL to sync shelf rows.');
   } else {
     records = cachedRecords.length ? cachedRecords : guestRecords;
     savedArtists = cachedArtists.length ? cachedArtists : guestArtistList;
@@ -954,7 +976,7 @@ async function deleteAccount() {
     const {error: signOutError} = await supabaseClient.auth.signOut({scope: 'local'});
     await handleAuthSession(null);
     $('#auth-dialog').close();
-    if (signOutError) $('#account-sync-status').textContent = 'Account deleted. Reload this page to finish signing out.';
+    if (signOutError) setAccountSyncStatus('Account deleted. Reload this page to finish signing out.');
   } catch (error) {
     accountMessage('#delete-account-message', error.message || 'Could not delete your account.', 'error');
   } finally {
@@ -3532,7 +3554,7 @@ $('#auth-signout').addEventListener('click', async () => {
   const {error} = await supabaseClient.auth.signOut();
   button.disabled = false;
   if (error) {
-    $('#account-sync-status').textContent = `Could not sign out: ${error.message}`;
+    setAccountSyncStatus(`Could not sign out: ${error.message}`);
   } else {
     $('#auth-dialog').close();
   }

@@ -477,6 +477,7 @@ function updateAuthUI() {
   $('#auth-recovery-panel').hidden = !passwordRecoveryMode;
   $('#auth-switch').hidden = !configured || signedIn || passwordRecoveryMode;
   $('#password-reset-button').hidden = authMode !== 'signin';
+  $('#resend-confirmation-link-button').hidden = !configured || signedIn || passwordRecoveryMode || authMode !== 'signin';
   $('#signup-username-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
   $('#signup-playback-provider-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
   $('#signup-username').required = authMode === 'signup' && !signedIn && !passwordRecoveryMode;
@@ -702,12 +703,16 @@ async function submitAuth(event) {
   }
 }
 
-async function sendPendingConfirmation() {
-  if (!supabaseClient) return;
-  let email = '';
-  try { email = localStorage.getItem(PENDING_CONFIRMATION_KEY) || ''; } catch {}
-  if (!email) return;
-  const button = $('#send-confirmation-button');
+function confirmationEmailErrorMessage(error) {
+  const details = [error?.code, error?.message, error?.status].join(' ');
+  if (/rate.?limit|over_email_send_rate_limit|too_many_requests/i.test(details)) {
+    return 'Email sending is rate-limited right now. Please try again later.';
+  }
+  return error?.message || 'Could not send the confirmation email. Please try again later.';
+}
+
+async function resendConfirmationEmail(email, button) {
+  if (!supabaseClient || !email) return;
   button.disabled = true;
   const oldText = button.textContent;
   button.textContent = 'Sending…';
@@ -717,12 +722,28 @@ async function sendPendingConfirmation() {
     authMessage(`If ${email} has an unconfirmed account, Supabase sent a confirmation email. Check your inbox and spam folder.`, 'success');
     if (!$('#auth-dialog').open) $('#auth-dialog').showModal();
   } catch (error) {
-    authMessage(error.message || 'Could not send the confirmation email. Please try again later.', 'error');
+    authMessage(confirmationEmailErrorMessage(error), 'error');
     if (!$('#auth-dialog').open) $('#auth-dialog').showModal();
   } finally {
     button.disabled = false;
     button.textContent = oldText;
   }
+}
+
+async function sendPendingConfirmation() {
+  let email = '';
+  try { email = localStorage.getItem(PENDING_CONFIRMATION_KEY) || ''; } catch {}
+  if (email) await resendConfirmationEmail(email, $('#send-confirmation-button'));
+}
+
+async function resendConfirmationFromSignIn() {
+  const email = $('#auth-email').value.trim();
+  if (!email.includes('@')) {
+    authMessage('Enter your email address above to resend the confirmation email.', 'error');
+    $('#auth-email').focus();
+    return;
+  }
+  await resendConfirmationEmail(email, $('#resend-confirmation-link-button'));
 }
 
 async function saveUsername(event) {
@@ -3451,6 +3472,7 @@ $('#auth-form').addEventListener('submit', submitAuth);
 $('#username-form').addEventListener('submit', saveUsername);
 $('#playback-provider').addEventListener('change', savePlaybackProvider);
 $('#password-reset-button').addEventListener('click', sendPasswordReset);
+$('#resend-confirmation-link-button').addEventListener('click', resendConfirmationFromSignIn);
 $('#recovery-form').addEventListener('submit', submitPasswordRecovery);
 $('#password-change-form').addEventListener('submit', changePassword);
 $('#delete-account-button').addEventListener('click', openDeleteAccountConfirmation);

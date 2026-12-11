@@ -132,6 +132,7 @@ let currentArtist = null;
 let artistReturnPage = 'discover';
 let searchMatches = [];
 let searchArtistMatches = [];
+let searchSongMatches = [];
 let popularAlbums = [];
 let popularArtists = [];
 let recentlyRatedItems = [];
@@ -1305,7 +1306,7 @@ function applyArtistRatingMode(mode, persist = true) {
   if (persist) {
     try { localStorage.setItem(ARTIST_RATING_KEY, artistRatingMode); } catch { /* Keep the selected mode for this page view. */ }
   }
-  if (persist && $('#artist-results')) renderLibrary();
+  if (persist) renderLibrary();
 }
 
 function setSettingsOpen(open, returnFocus = false) {
@@ -2084,7 +2085,7 @@ function removeShelfRow(id) {
 }
 
 function updateArtistSaveControls() {
-  $('#artist-results').querySelectorAll('[data-save-artist-id]').forEach(button => {
+  document.querySelectorAll('.discover-results [data-save-artist-id]').forEach(button => {
     const saved = isArtistSaved(button.dataset.saveArtistId);
     button.textContent = saved ? 'Saved' : 'Save';
     button.disabled = saved;
@@ -2273,6 +2274,12 @@ async function searchAlbums(query, limit = 24) {
   return (data.results || []).filter(item => item.collectionId && item.collectionName).map(item => ({...item, catalogProvider: 'itunes'}));
 }
 
+async function searchSongs(query, limit = 24) {
+  const params = new URLSearchParams({term: query, entity: 'song', media: 'music', limit: String(limit), country: 'us'});
+  const data = await requestCatalog(`${API}/search?${params}`);
+  return (data.results || []).filter(item => item.wrapperType === 'track' && item.kind === 'song' && item.trackId && item.collectionId && item.trackName).map(item => ({...item, catalogProvider: 'itunes'}));
+}
+
 async function searchArtists(query) {
   const params = new URLSearchParams({term: query, entity: 'musicArtist', media: 'music', limit: '12', country: 'us'});
   const data = await requestCatalog(`${API}/search?${params}`);
@@ -2366,7 +2373,7 @@ async function getPopularCatalogItems() {
   const albums = seeds.map(seed => ({
     collectionId: popularReleaseId(seed), catalogProvider: 'itunes', collectionName: seed.name, artistName: seed.artistName,
     artistId: popularArtistId(seed) || null, artworkUrl100: seed.artworkUrl100, releaseDate: seed.releaseDate,
-    trackCount: seed.trackCount, collectionType: 'album'
+    trackCount: seed.trackCount || 10, collectionType: 'album'
   })).filter(album => album.collectionId && album.collectionName);
   const unresolvedSeeds = seeds.filter(seed => !popularArtistId(seed) && popularReleaseId(seed));
   const artistsByRelease = new Map();
@@ -2521,10 +2528,13 @@ async function openRecentlyRatedDetail(release) {
 function renderPopularDiscover() {
   searchMatches = popularAlbums;
   searchArtistMatches = popularArtists;
-  $('#popular-artists').innerHTML = popularArtists.map(artistResultMarkup).join('');
-  $('#popular-releases').innerHTML = popularAlbums.map(resultMarkup).join('');
+  searchSongMatches = [];
+  renderDiscoverResults($('#popular-results'), '', true);
   $('#popular-section').hidden = false;
-  $('#popular-message').textContent = popularAlbums.length || popularArtists.length ? '' : 'No popular releases or artists are available right now.';
+  const filter = $('#discover-type-filter').value;
+  $('#popular-message').textContent = filter === 'song'
+    ? 'Popular song charts are not available here yet. Search above to find songs.'
+    : popularAlbums.length || popularArtists.length ? '' : 'No popular releases or artists are available right now.';
 }
 
 async function loadPopularDiscover(force = false) {
@@ -2589,11 +2599,58 @@ function orderCatalogResults(items, query, getMatchRank) {
     .map(entry => entry.item);
 }
 
+function songCollection(song) {
+  return {
+    collectionId: String(song.collectionId), catalogProvider: song.catalogProvider || 'itunes',
+    collectionName: song.collectionName || song.trackName, artistName: song.artistName || 'Unknown artist',
+    artistId: song.artistId || null, artworkUrl100: song.artworkUrl100 || '', releaseDate: song.releaseDate || '',
+    trackCount: song.collectionTrackCount || 0, collectionType: 'album'
+  };
+}
+
+function songResultMarkup(song) {
+  const collection = songCollection(song);
+  const alreadySaved = records.some(record => String(record.id) === String(collection.collectionId));
+  return `<article class="search-result song-search-result"><button class="result-open" type="button" data-open-catalog="${escapeAttr(collection.collectionId)}" aria-label="Open ${escapeAttr(song.trackName)} by ${escapeAttr(song.artistName)}"><img class="result-art" src="${escapeAttr(artwork(song.artworkUrl100, 160))}" alt="" loading="lazy"><span class="result-info"><span class="result-title">${escapeHTML(song.trackName)}</span><span class="result-meta">${escapeHTML(song.artistName)} · ${escapeHTML(song.collectionName || 'Unknown release')} · SONG</span></span></button><button class="result-add" type="button" data-add="${escapeAttr(collection.collectionId)}" ${alreadySaved ? 'disabled' : ''}>${alreadySaved ? 'On shelf' : 'Add release'}</button></article>`;
+}
+
+function renderDiscoverResults(container, query = '', popular = false) {
+  if (!container) return;
+  const filter = $('#discover-type-filter').value || 'all';
+  const entries = [];
+  if (filter === 'all') {
+    searchArtistMatches.forEach((item, index) => entries.push({kind: 'artist', item, index}));
+  }
+  searchMatches.forEach((item, index) => {
+    if (filter === 'all' || filter === 'release' || releaseType(item).toLowerCase() === filter) entries.push({kind: 'release', item, index});
+  });
+  if (filter === 'all' || filter === 'song') {
+    searchSongMatches.forEach((item, index) => entries.push({kind: 'song', item, index}));
+  }
+  if (!popular && query && searchSort !== 'popular') {
+    const rank = entry => entry.kind === 'artist'
+      ? suggestionMatchRank(entry.item.artistName, query)
+      : entry.kind === 'song'
+        ? Math.min(suggestionMatchRank(entry.item.trackName, query), suggestionMatchRank(entry.item.artistName, query) + 1)
+        : Math.min(suggestionMatchRank(entry.item.collectionName, query), suggestionMatchRank(entry.item.artistName, query) + 1);
+    entries.sort((a, b) => rank(a) - rank(b) || a.index - b.index);
+  } else {
+    const kindOrder = {artist: 0, release: 1, song: 2};
+    entries.sort((a, b) => a.index - b.index || kindOrder[a.kind] - kindOrder[b.kind]);
+  }
+  const counts = {artist: 0, release: 0, song: 0};
+  container.innerHTML = entries.filter(entry => {
+    const max = entry.kind === 'artist' ? 8 : entry.kind === 'song' ? 16 : 12;
+    if (counts[entry.kind] >= max) return false;
+    counts[entry.kind]++;
+    return true;
+  }).map(entry => entry.kind === 'artist'
+    ? artistResultMarkup(entry.item)
+    : entry.kind === 'song' ? songResultMarkup(entry.item) : resultMarkup(entry.item)).join('');
+}
+
 function renderSearchResults(query) {
-  const artists = orderCatalogResults(searchArtistMatches, query, (artist, term) => suggestionMatchRank(artist.artistName, term)).slice(0, 8);
-  const albums = orderCatalogResults(searchMatches, query, (album, term) => Math.min(suggestionMatchRank(album.collectionName, term), suggestionMatchRank(album.artistName, term) + 1)).slice(0, 12);
-  $('#artist-results').innerHTML = artists.map(artistResultMarkup).join('');
-  $('#search-results').innerHTML = albums.map(resultMarkup).join('');
+  renderDiscoverResults($('#search-results'), query);
 }
 
 function renderSuggestionOptions() {
@@ -2608,7 +2665,7 @@ function renderSuggestionOptions() {
 function setSearchSort(sort) {
   searchSort = sort === 'popular' ? 'popular' : 'relevant';
   document.querySelectorAll('.search-sort-select').forEach(select => { select.value = searchSort; syncSearchSelect(select); });
-  if (discoverHasSearched && (searchMatches.length || searchArtistMatches.length)) renderSearchResults($('#search-input').value.trim());
+  if (discoverHasSearched && (searchMatches.length || searchArtistMatches.length || searchSongMatches.length)) renderSearchResults($('#search-input').value.trim());
   if (!$('#search-suggestions').hidden && liveSuggestions.length) renderSuggestionOptions();
 }
 
@@ -2731,7 +2788,7 @@ function renderArtistScores() {
     const kicker = info.mode === 'releases' ? 'AVERAGE OF RELEASE AVERAGES' : 'AVERAGE OF YOUR RATED SONGS';
     $('#artist-score').innerHTML = `<div class="artist-score-kicker">${kicker}</div><div class="artist-score-value"><strong>${average}</strong><span>/ 10</span></div><p>${summary}</p>`;
   }
-  $('#artist-results').querySelectorAll('[data-artist-id]').forEach(button => {
+  document.querySelectorAll('.discover-results [data-artist-id]').forEach(button => {
     const artist = searchArtistMatches.find(item => String(item.artistId) === button.dataset.artistId);
     if (!artist) return;
     const info = artistScoreInfo(artist);
@@ -2752,17 +2809,18 @@ async function performSearch(query, requestId) {
   button.querySelector('span').textContent = 'Searching…';
   showMessage('Looking through the catalog…');
   try {
-    const [albums, artists] = await Promise.all([searchAlbums(query), searchArtists(query)]);
+    const [albums, artists, songs] = await Promise.all([searchAlbums(query), searchArtists(query), searchSongs(query).catch(error => { console.warn('Song search was unavailable.', error); return []; })]);
     if (requestId !== searchRequestId || query !== $('#search-input').value.trim()) return;
     searchMatches = albums;
     searchArtistMatches = artists;
+    searchSongMatches = songs;
     const summary = [
       artists.length && `${artists.length} artist${artists.length === 1 ? '' : 's'}`,
-      albums.length && `${albums.length} record${albums.length === 1 ? '' : 's'}`
+      albums.length && `${albums.length} release${albums.length === 1 ? '' : 's'}`,
+      songs.length && `${songs.length} song${songs.length === 1 ? '' : 's'}`
     ].filter(Boolean).join(' and ');
     showMessage(summary ? `${summary} found` : 'No matches found. Try another album or artist.');
-    $('#artist-results-section').hidden = artists.length === 0;
-    $('#records-heading').hidden = albums.length === 0;
+    $('#discover-search-heading').hidden = !summary;
     document.querySelectorAll('.search-sort-select').forEach(select => { select.value = searchSort; syncSearchSelect(select); });
     renderSearchResults(query);
   } catch (error) {
@@ -2811,14 +2869,14 @@ function onSearch(event) {
   }
   discoverHasSearched = true;
   $('#popular-section').hidden = true;
+  $('#discover-search-heading').hidden = false;
   if (activePage !== 'discover') setPage('discover');
   const requestId = ++searchRequestId;
   searchMatches = [];
   searchArtistMatches = [];
+  searchSongMatches = [];
   $('#search-results').innerHTML = '';
-  $('#artist-results').innerHTML = '';
-  $('#artist-results-section').hidden = true;
-  $('#records-heading').hidden = true;
+  $('#discover-search-heading').hidden = true;
   performSearch(query, requestId);
 }
 
@@ -2872,7 +2930,11 @@ async function addAlbum(collectionId, sourceButton = null) {
 }
 
 async function buildAlbumRecord(collectionId) {
-  const album = searchMatches.find(item => String(item.collectionId) === String(collectionId));
+  let album = searchMatches.find(item => String(item.collectionId) === String(collectionId));
+  if (!album) {
+    const song = searchSongMatches.find(item => String(item.collectionId) === String(collectionId));
+    if (song) album = songCollection(song);
+  }
   if (!album) return null;
   const provider = normalizeCatalogProvider(album.catalogProvider || catalogEntityParts(collectionId).provider);
   const tracks = await lookupTracks(collectionId, provider);
@@ -2884,7 +2946,7 @@ async function buildAlbumRecord(collectionId) {
     catalogProvider: provider,
     artwork: artwork(album.artworkUrl100, 600),
     year: album.releaseDate?.slice(0, 4) || '',
-    type: releaseType(album),
+    type: releaseType({...album, trackCount: tracks.length}),
     addedAt: Date.now(),
     tracks
   };
@@ -3439,6 +3501,10 @@ $('#search-form').addEventListener('click', event => {
 });
 document.addEventListener('change', event => {
   if (event.target.matches('.search-sort-select')) setSearchSort(event.target.value);
+  if (event.target.matches('#discover-type-filter')) {
+    if (discoverHasSearched) renderSearchResults($('#search-input').value.trim());
+    else if (popularLoaded) renderPopularDiscover();
+  }
 });
 $('#search-input').addEventListener('input', scheduleSearch);
 $('#search-input').addEventListener('focus', revealSearchSuggestions);
@@ -3466,44 +3532,31 @@ $('#search-suggestions').addEventListener('click', event => {
 document.addEventListener('pointerdown', event => {
   if (!$('#search-suggestions').hidden && !$('#search-form').contains(event.target)) hideSearchSuggestions();
 });
-$('#search-results').addEventListener('click', event => {
-  const button = event.target.closest('[data-add]');
-  if (button) { addAlbum(button.dataset.add, button); return; }
-  const openButton = event.target.closest('[data-open-catalog]');
-  if (openButton) {
-    const album = searchMatches.find(item => String(item.collectionId) === openButton.dataset.openCatalog);
-    if (album) openSearchSuggestion({kind: 'album', item: album});
-  }
-});
-$('#artist-results').addEventListener('click', event => {
-  const saveButton = event.target.closest('[data-save-artist-id]');
-  if (saveButton) {
-    if (saveButton.disabled) return;
-    const artist = searchArtistMatches.find(item => String(item.artistId) === saveButton.dataset.saveArtistId);
-    if (artist) toggleSavedArtist(artist);
-    return;
-  }
-  const button = event.target.closest('[data-artist-id]');
-  if (button) openArtist(button.dataset.artistId);
-});
-$('#popular-section').addEventListener('click', event => {
-  const addButton = event.target.closest('[data-add]');
+$('#discover-page').addEventListener('click', event => {
+  const addButton = event.target.closest('.discover-results [data-add]');
   if (addButton) { addAlbum(addButton.dataset.add, addButton); return; }
-  const releaseButton = event.target.closest('[data-open-catalog]');
+  const artistSaveButton = event.target.closest('.discover-results [data-save-artist-id]');
+  if (artistSaveButton) {
+    if (!artistSaveButton.disabled) {
+      const artist = searchArtistMatches.find(item => String(item.artistId) === artistSaveButton.dataset.saveArtistId);
+      if (artist) toggleSavedArtist(artist);
+    }
+    return;
+  }
+  const artistButton = event.target.closest('.discover-results [data-artist-id]');
+  if (artistButton) { openArtist(artistButton.dataset.artistId); return; }
+  const releaseButton = event.target.closest('.discover-results [data-open-catalog]');
   if (releaseButton) {
-    const album = searchMatches.find(item => String(item.collectionId) === releaseButton.dataset.openCatalog);
+    let album = searchMatches.find(item => String(item.collectionId) === releaseButton.dataset.openCatalog);
+    if (!album) {
+      const song = searchSongMatches.find(item => String(item.collectionId) === releaseButton.dataset.openCatalog);
+      if (song) {
+        album = songCollection(song);
+        searchMatches.unshift(album);
+      }
+    }
     if (album) openSearchSuggestion({kind: 'album', item: album});
-    return;
   }
-  const saveButton = event.target.closest('[data-save-artist-id]');
-  if (saveButton) {
-    if (saveButton.disabled) return;
-    const artist = searchArtistMatches.find(item => String(item.artistId) === saveButton.dataset.saveArtistId);
-    if (artist) toggleSavedArtist(artist);
-    return;
-  }
-  const artistButton = event.target.closest('[data-artist-id]');
-  if (artistButton) openArtist(artistButton.dataset.artistId);
 });
 $('#recently-rated-viewport').addEventListener('click', event => {
   const button = event.target.closest('[data-open-recent-release]');
@@ -4058,7 +4111,6 @@ $('#song-matchup').addEventListener('click', event => {
 });
 $('#new-song-matchup').addEventListener('click', chooseSongMatchup);
 
-$('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
 $('#settings-account-slot').append($('#auth-signed-in'));
 applyTheme(document.documentElement.dataset.theme || 'dark', false);
 applyAccentColor(accentColor, false);

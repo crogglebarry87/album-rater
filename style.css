@@ -807,3 +807,10 @@ html .appearance-option[data-theme-mode="light"]{background:#fff;border-color:#d
 html .appearance-option[data-theme-mode="medium"]{background:#383a40;border-color:#4c4e55;color:#f2f3f5}
 html .appearance-option[data-theme-mode="dark"]{background:#313338;border-color:#42444b;color:#f2f3f5}
 html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#242529;color:#f2f3f5}
+.discover-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
+.discover-results:empty{display:none}
+.discover-results .artist-result{min-width:0}
+.discover-toolbar{display:flex;justify-content:flex-end;margin-top:13px}
+.discover-type-select{max-width:160px;padding:5px 7px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);font:0.625rem var(--sans);cursor:pointer}
+html[data-theme] .discover-type-select{background:var(--surface-input);border-color:var(--line);color:var(--ink)}
+@media(max-width:720px){.discover-results{grid-template-columns:1fr}}

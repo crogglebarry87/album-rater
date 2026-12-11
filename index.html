@@ -96,30 +96,18 @@
       </div>
 
       <div class="page-view" id="discover-page" hidden>
-      <section class="hero">
-        <div class="hero-copy">
-          <div class="eyebrow">FIND YOUR NEXT RECORD <span></span> <span id="today-label"></span></div>
-          <h1>Keep the ones<br>that <em>stay with you.</em></h1>
-          <p>Search for albums, EPs, and singles to add them to your shelf.</p>
-        </div>
-        <div class="hero-disc" aria-hidden="true"><div class="disc-grooves"><div class="disc-label">SIDE<br><b>A</b></div></div></div>
-      </section>
-
       <section class="search-section" aria-label="Search music">
-        <div class="section-heading"><div><span class="section-kicker">START A NEW LIST</span><h2>Find a record</h2></div><span class="step-note">01 <i>—</i> SEARCH</span></div>
+        <div class="section-heading"><div><span class="section-kicker">DISCOVER MUSIC</span><h2>Find music</h2></div></div>
         <div class="search-hint">Start typing in the header for suggestions. Press Enter to see all matching results.</div>
+        <div class="discover-toolbar"><label class="search-sort-control">Show<select id="discover-type-filter" class="discover-type-select" aria-label="Filter music results"><option value="all" selected>All</option><option value="release">Releases</option><option value="album">Albums</option><option value="ep">EPs</option><option value="single">Singles</option><option value="song">Songs</option></select></label></div>
         <div id="search-message" class="search-message" aria-live="polite"></div>
-        <div id="popular-section" class="popular-section" hidden>
-          <div class="popular-intro"><span class="section-kicker">DISCOVER</span><h2>Popular right now</h2><p>Explore popular artists and releases, or search for something specific.</p><div id="popular-message" class="search-message" role="status"></div></div>
-          <div class="results-section-heading"><div class="results-subheading">ARTISTS</div></div>
-          <div class="artist-results" id="popular-artists"></div>
-          <div class="results-section-heading"><div class="results-subheading">RELEASES</div></div>
-          <div class="search-results" id="popular-releases"></div>
-        </div>
         <section class="recently-rated-section" id="recently-rated-section" hidden aria-labelledby="recently-rated-title"><div class="recently-rated-heading"><div><span class="section-kicker">FROM THE COMMUNITY</span><h2 id="recently-rated-title">Recently rated</h2><p>Releases on other shelves with at least 75% of their tracks rated.</p></div></div><p class="recently-rated-message" id="recently-rated-message" role="status"></p><div class="recently-rated-viewport" id="recently-rated-viewport" role="region" tabindex="0" aria-label="Recently rated community releases"><div class="recently-rated-track" id="recently-rated-track"></div></div></section>
-        <div class="artist-results-section" id="artist-results-section" hidden><div class="results-section-heading"><div class="results-subheading">ARTISTS</div><label class="search-sort-control">Sort<select class="search-sort-select" aria-label="Sort artist results"><option value="relevant">Relevant</option><option value="popular" selected>Popular (approx.)</option></select></label></div><div class="artist-results" id="artist-results"></div></div>
-        <div class="results-section-heading records-heading-wrap" id="records-heading" hidden><div class="results-subheading">ALBUMS, EPs &amp; SINGLES</div><label class="search-sort-control">Sort<select class="search-sort-select" aria-label="Sort album results"><option value="relevant">Relevant</option><option value="popular" selected>Popular (approx.)</option></select></label></div>
-        <div id="search-results" class="search-results" aria-live="polite"></div>
+        <div id="popular-section" class="popular-section" hidden>
+          <div class="popular-intro"><span class="section-kicker">DISCOVER</span><h2>Popular right now</h2><p>Popular artists and releases in one list. Search for something specific above.</p><div id="popular-message" class="search-message" role="status"></div></div>
+          <div id="popular-results" class="discover-results"></div>
+        </div>
+        <div class="results-section-heading discover-search-heading" id="discover-search-heading" hidden><div class="results-subheading">SEARCH RESULTS</div><label class="search-sort-control">Sort<select class="search-sort-select" aria-label="Sort search results"><option value="relevant">Relevant</option><option value="popular" selected>Popular (approx.)</option></select></label></div>
+        <div id="search-results" class="discover-results" aria-live="polite"></div>
       </section>
       </div>
       <div class="page-view" id="stats-page" hidden>

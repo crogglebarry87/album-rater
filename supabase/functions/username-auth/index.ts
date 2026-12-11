@@ -18,6 +18,7 @@ Deno.serve(async request => {
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   if (!supabaseUrl || !serviceRoleKey || !anonKey) return jsonResponse({error: "Username authentication is not configured."}, 500);
+  const service = createClient(supabaseUrl, serviceRoleKey, {auth: {autoRefreshToken: false, persistSession: false}});
 
   try {
     const body = await request.json();
@@ -49,7 +50,6 @@ Deno.serve(async request => {
       ? jsonResponse({success: true})
       : jsonResponse({error: "Invalid username or password."}, 401);
 
-    const service = createClient(supabaseUrl, serviceRoleKey, {auth: {autoRefreshToken: false, persistSession: false}});
     const {data: email, error: lookupError} = await service.rpc("side_a_email_for_username", {requested_username: username});
     if (lookupError) throw lookupError;
 

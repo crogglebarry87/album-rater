@@ -140,6 +140,7 @@ let activeSuggestionIndex = -1;
 let artistRequestId = 0;
 let supabaseClient = null;
 let currentUser = null;
+const PENDING_CONFIRMATION_KEY = 'side-a-pending-confirmation-email';
 let currentProfileUsername = '';
 let accountShelfRequestId = 0;
 let passwordRecoveryMode = false;
@@ -464,7 +465,12 @@ function bindPasswordToggle(inputId, toggleId, label) {
 function updateAuthUI() {
   const configured = Boolean(supabaseClient);
   const signedIn = Boolean(currentUser);
+  const pendingConfirmationEmail = (() => { try { return localStorage.getItem(PENDING_CONFIRMATION_KEY) || ''; } catch { return ''; } })();
   $('#sign-in-button').hidden = signedIn;
+  $('#send-confirmation-button').hidden = signedIn || !configured || !pendingConfirmationEmail;
+  $('#topbar-note').innerHTML = !signedIn && pendingConfirmationEmail
+    ? '<span class="status-dot"></span> GUEST · EMAIL UNCONFIRMED'
+    : '<span class="status-dot"></span> YOUR PERSONAL LISTENING LOG';
   $('#auth-config-note').hidden = configured;
   $('#auth-form-panel').hidden = !configured || signedIn || passwordRecoveryMode;
   $('#auth-signed-in').hidden = !signedIn || passwordRecoveryMode;
@@ -607,6 +613,9 @@ async function handleAuthSession(session) {
     if (activePage === 'discover' && !discoverHasSearched) void loadPopularDiscover(true);
     return;
   }
+  if (user.email_confirmed_at || user.confirmed_at) {
+    try { localStorage.removeItem(PENDING_CONFIRMATION_KEY); } catch {}
+  }
   await loadAccountShelf(user);
 }
 
@@ -655,13 +664,19 @@ async function submitAuth(event) {
   authMessage('');
   try {
     if (authMode === 'signup') {
-      const {data, error} = await supabaseClient.auth.signUp({email: identifier, password, options: {emailRedirectTo: window.location.origin, data: {username, playback_provider: signupPlaybackProvider}}});
-      if (error) throw error;
-      if (data.session) {
-        $('#auth-dialog').close();
-      } else {
-        authMessage('Check your email for a confirmation link, then come back to sign in.', 'success');
+      const {data, error} = await supabaseClient.functions.invoke('username-auth', {body: {action: 'create-account', email: identifier, password, username, playbackProvider: signupPlaybackProvider}});
+      if (error) {
+        if (error.context instanceof Response) {
+          let details;
+          try { details = await error.context.json(); } catch {}
+          if (details?.error) throw new Error(details.error);
+        }
+        throw error;
       }
+      if (data?.error) throw new Error(data.error);
+      try { localStorage.setItem(PENDING_CONFIRMATION_KEY, identifier); } catch {}
+      updateAuthUI();
+      authMessage('Your account is created but unconfirmed. You can use Side A as a guest now; your shelf stays in this browser until you confirm and sign in. Use “Send confirmation” in the header whenever you’re ready.', 'success');
     } else {
       if (!identifier.includes('@')) {
         const {data, error} = await supabaseClient.functions.invoke('username-auth', {body: {action: 'sign-in', username: identifier, password}});
@@ -678,12 +693,35 @@ async function submitAuth(event) {
   } catch (error) {
     let message = error.message || 'Could not complete sign in. Please try again.';
     if (authMode === 'signup' && /username.*taken|side_a_profiles|duplicate key|database error saving new user/i.test(error.message || '')) {
-      message = 'Could not create the account. The username may be taken; check that the updated Supabase setup SQL is installed.';
+      message = 'That username or email may already be in use. Try another, or sign in to the existing account.';
     }
     authMessage(message, 'error');
   } finally {
     submit.disabled = false;
     updateAuthUI();
+  }
+}
+
+async function sendPendingConfirmation() {
+  if (!supabaseClient) return;
+  let email = '';
+  try { email = localStorage.getItem(PENDING_CONFIRMATION_KEY) || ''; } catch {}
+  if (!email) return;
+  const button = $('#send-confirmation-button');
+  button.disabled = true;
+  const oldText = button.textContent;
+  button.textContent = 'Sending…';
+  try {
+    const {error} = await supabaseClient.auth.resend({type: 'signup', email, options: {emailRedirectTo: window.location.origin}});
+    if (error) throw error;
+    authMessage(`If ${email} has an unconfirmed account, Supabase sent a confirmation email. Check your inbox and spam folder.`, 'success');
+    if (!$('#auth-dialog').open) $('#auth-dialog').showModal();
+  } catch (error) {
+    authMessage(error.message || 'Could not send the confirmation email. Please try again later.', 'error');
+    if (!$('#auth-dialog').open) $('#auth-dialog').showModal();
+  } finally {
+    button.disabled = false;
+    button.textContent = oldText;
   }
 }
 
@@ -3395,6 +3433,7 @@ $('#sign-in-button').addEventListener('click', () => {
   updateAuthUI();
   $('#auth-dialog').showModal();
 });
+$('#send-confirmation-button').addEventListener('click', sendPendingConfirmation);
 $('#retry-cloud-shelf').addEventListener('click', async () => {
   if (!currentUser) return;
   const button = $('#retry-cloud-shelf');

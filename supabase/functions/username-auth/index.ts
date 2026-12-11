@@ -23,6 +23,28 @@ Deno.serve(async request => {
     const body = await request.json();
     const action = body?.action;
     const username = String(body?.username || "").trim().toLowerCase();
+    if (action === "create-account") {
+      const email = typeof body?.email === "string" ? body.email.trim() : "";
+      const password = body?.password;
+      const playbackProvider = body?.playbackProvider === "apple" ? "apple" : body?.playbackProvider === "spotify" ? "spotify" : "";
+      if (!/^[a-z0-9_]{3,20}$/.test(username)) return jsonResponse({error: "Use a username with 3–20 letters, numbers, or underscores."}, 400);
+      if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonResponse({error: "Enter a valid email address."}, 400);
+      if (typeof password !== "string" || password.length < 8) return jsonResponse({error: "Use a password with at least 8 characters."}, 400);
+      if (!playbackProvider) return jsonResponse({error: "Choose Spotify or Apple Music."}, 400);
+      const {error} = await service.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: false,
+        user_metadata: {username, playback_provider: playbackProvider},
+      });
+      if (error) {
+        if (/username|side_a_profiles|duplicate key|already exists/i.test(error.message)) {
+          return jsonResponse({error: "That username may already be taken, or an account may already use that email."}, 409);
+        }
+        throw error;
+      }
+      return jsonResponse({success: true});
+    }
     if (!/^[a-z0-9_]{3,20}$/.test(username)) return action === "password-reset"
       ? jsonResponse({success: true})
       : jsonResponse({error: "Invalid username or password."}, 401);

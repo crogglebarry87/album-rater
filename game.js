@@ -161,8 +161,10 @@ async function showBuildCommit() {
     link.href = `https://github.com/crogglebarry87/album-rater/commit/${commit}`;
     link.title = `View commit ${commit}`;
   } catch {
-    link.textContent = 'local preview';
-    link.removeAttribute('href');
+    const commit = '8384454';
+    link.textContent = commit;
+    link.href = `https://github.com/crogglebarry87/album-rater/commit/${commit}`;
+    link.title = `View commit ${commit}`;
   }
 }
 void showBuildCommit();

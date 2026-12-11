@@ -153,6 +153,7 @@ let currentUser = null;
 let guestModeSelected = false;
 let sharedReleaseStarted = false;
 const PENDING_CONFIRMATION_KEY = 'side-a-unverified-signup-email-v1';
+const UNVERIFIED_LOGIN_KEY = 'side-a-unverified-login-email-v1';
 let currentProfileUsername = '';
 let accountShelfRequestId = 0;
 let passwordRecoveryMode = false;
@@ -457,16 +458,21 @@ function accountMessage(selector, message, kind = '') {
 function updateRatingStorageNotice(status = $('#account-sync-status')?.textContent || '') {
   const notice = $('#rating-storage-notice');
   if (!notice) return;
+  const unverifiedLogin = (() => { try { return Boolean(localStorage.getItem(UNVERIFIED_LOGIN_KEY)); } catch { return false; } })();
+  const emailUnconfirmed = currentUser && !(currentUser.email_confirmed_at || currentUser.confirmed_at);
+  const unverifiedPrefix = unverifiedLogin || emailUnconfirmed ? 'SIGNED IN (UNVERIFIED) · ' : '';
   if (!currentUser) {
-    notice.textContent = 'YOUR RATINGS ARE SAVED ON THIS DEVICE · NOT IN CLOUD';
+    notice.textContent = unverifiedLogin
+      ? 'SIGNED IN (UNVERIFIED) · RATINGS ARE SAVED ON THIS DEVICE'
+      : 'YOUR RATINGS ARE SAVED ON THIS DEVICE · NOT IN CLOUD';
   } else if (/^(Cloud shelf unavailable|Sync failed|Could not sign out|Account deleted)/i.test(status)) {
-    notice.textContent = 'CLOUD SYNC FAILED · LATEST RATINGS SAVED LOCALLY';
+    notice.textContent = `${unverifiedPrefix}CLOUD SYNC FAILED · LATEST RATINGS SAVED LOCALLY`;
   } else if (/^Saving/i.test(status)) {
-    notice.textContent = 'SAVING YOUR RATINGS TO THE CLOUD';
+    notice.textContent = `${unverifiedPrefix}SAVING YOUR RATINGS TO THE CLOUD`;
   } else if (/^Your (shelf is|records are) synced/i.test(status)) {
-    notice.textContent = 'YOUR RATINGS ARE SAVED TO THE CLOUD';
+    notice.textContent = `${unverifiedPrefix}YOUR RATINGS ARE SAVED TO THE CLOUD`;
   } else {
-    notice.textContent = 'CHECKING CLOUD SYNC STATUS';
+    notice.textContent = `${unverifiedPrefix}CHECKING CLOUD SYNC STATUS`;
   }
 }
 
@@ -510,19 +516,26 @@ function updateAuthUI() {
   const configured = Boolean(supabaseClient);
   const signedIn = Boolean(currentUser);
   const pendingConfirmationEmail = (() => { try { return localStorage.getItem(PENDING_CONFIRMATION_KEY) || ''; } catch { return ''; } })();
+  const unverifiedLoginEmail = (() => { try { return localStorage.getItem(UNVERIFIED_LOGIN_KEY) || ''; } catch { return ''; } })();
+  const unverifiedLogin = Boolean(unverifiedLoginEmail) && !signedIn;
+  const emailUnconfirmed = signedIn && !(currentUser.email_confirmed_at || currentUser.confirmed_at);
+  const confirmationAvailable = Boolean(pendingConfirmationEmail || (emailUnconfirmed && currentUser.email));
   $('#show-username-in-recent').disabled = !signedIn;
   $('#show-track-ratings-in-recent').disabled = !signedIn;
   $('#show-releases-in-recent').disabled = !signedIn;
   $('#recent-privacy-signin-note').hidden = signedIn;
-  $('#sign-in-button').hidden = signedIn;
-  $('#send-confirmation-button').hidden = signedIn || !configured || !pendingConfirmationEmail;
-  $('#topbar-note').innerHTML = !signedIn && pendingConfirmationEmail
-    ? '<span class="status-dot"></span> GUEST · EMAIL UNCONFIRMED'
+  $('#sign-in-button').hidden = signedIn || unverifiedLogin;
+  $('#send-confirmation-button').hidden = !configured || !confirmationAvailable || (!signedIn && !unverifiedLogin);
+  $('#topbar-note').innerHTML = unverifiedLogin || emailUnconfirmed
+    ? '<span class="status-dot"></span> SIGNED IN · EMAIL UNVERIFIED'
+    : !signedIn && pendingConfirmationEmail
+      ? '<span class="status-dot"></span> GUEST · EMAIL UNCONFIRMED'
     : '<span class="status-dot"></span> YOUR PERSONAL LISTENING LOG';
   $('#auth-config-note').hidden = configured;
   $('#auth-form-panel').hidden = !configured || signedIn || passwordRecoveryMode;
   $('#auth-signed-in').hidden = !signedIn || passwordRecoveryMode;
-  $('#settings-account-guest').hidden = signedIn && !passwordRecoveryMode;
+  $('#settings-account-guest').hidden = (signedIn || unverifiedLogin) && !passwordRecoveryMode;
+  $('#settings-account-unverified').hidden = !unverifiedLogin;
   $('#auth-recovery-panel').hidden = !passwordRecoveryMode;
   $('#auth-switch').hidden = !configured || signedIn || passwordRecoveryMode;
   $('#password-reset-button').hidden = authMode !== 'signin';
@@ -661,10 +674,12 @@ async function handleAuthSession(session) {
   recentlyRatedLoaded = false;
   recentlyRatedStatus = '';
   if (!user) {
+    const unverifiedLogin = (() => { try { return Boolean(localStorage.getItem(UNVERIFIED_LOGIN_KEY)); } catch { return false; } })();
     accountShelfRequestId += 1;
     currentUser = null;
     currentProfileUsername = '';
     playbackProvider = loadPlaybackProvider();
+    guestModeSelected = unverifiedLogin;
     passwordRecoveryMode = false;
     activeStorageKey = STORAGE_KEY;
     activeArtistStorageKey = ARTIST_STORAGE_KEY;
@@ -681,6 +696,15 @@ async function handleAuthSession(session) {
   updateEntryScreen(true);
   if (user.email_confirmed_at || user.confirmed_at) {
     try { localStorage.removeItem(PENDING_CONFIRMATION_KEY); } catch {}
+    try { localStorage.removeItem(UNVERIFIED_LOGIN_KEY); } catch {}
+  } else {
+    const email = String(user.email || '').trim();
+    if (email) {
+      try {
+        localStorage.setItem(PENDING_CONFIRMATION_KEY, email);
+        localStorage.setItem(UNVERIFIED_LOGIN_KEY, email);
+      } catch {}
+    }
   }
   await loadAccountShelf(user);
 }
@@ -692,7 +716,10 @@ function initializeAuth() {
   if (configured && window.supabase?.createClient) {
     supabaseClient = window.supabase.createClient(config.url, config.publishableKey);
     supabaseClient.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT') guestModeSelected = false;
+      if (event === 'SIGNED_OUT') {
+        guestModeSelected = false;
+        try { localStorage.removeItem(UNVERIFIED_LOGIN_KEY); } catch {}
+      }
       if (event === 'PASSWORD_RECOVERY') {
         passwordRecoveryMode = true;
         setTimeout(() => {
@@ -736,6 +763,19 @@ async function submitAuth(event) {
   submit.disabled = true;
   submit.textContent = authMode === 'signup' ? 'Creating…' : 'Signing in…';
   authMessage('');
+  const enterUnverifiedLogin = email => {
+    const normalizedEmail = String(email || '').trim();
+    if (normalizedEmail) {
+      try {
+        localStorage.setItem(PENDING_CONFIRMATION_KEY, normalizedEmail);
+        localStorage.setItem(UNVERIFIED_LOGIN_KEY, normalizedEmail);
+      } catch {}
+    }
+    guestModeSelected = true;
+    updateAuthUI();
+    updateEntryScreen(false);
+    $('#auth-dialog').close();
+  };
   try {
     if (authMode === 'signup') {
       const {data, error} = await supabaseClient.functions.invoke('username-auth', {body: {action: 'create-account', email: identifier, password, username, playbackProvider: signupPlaybackProvider}});
@@ -749,8 +789,10 @@ async function submitAuth(event) {
       }
       if (data?.error) throw new Error(data.error);
       try { localStorage.setItem(PENDING_CONFIRMATION_KEY, identifier); } catch {}
+      authMode = 'signin';
+      $('#auth-email').value = identifier;
       updateAuthUI();
-      authMessage('Your account is created but unconfirmed. You can use Side A as a guest now; your shelf stays in this browser until you confirm and sign in. Use “Confirm email” in the header whenever you’re ready.', 'success');
+      authMessage('Your account is created but unconfirmed. Resend the confirmation email below, then confirm and sign in to sync your shelf. You can also keep using Side A as a guest.', 'success');
     } else {
       if (!identifier.includes('@')) {
         const {data, error} = await supabaseClient.functions.invoke('username-auth', {body: {action: 'sign-in', username: identifier, password}});
@@ -764,7 +806,7 @@ async function submitAuth(event) {
         if (details?.error === 'email_not_confirmed') {
           const unconfirmedEmail = String(details.email || '').trim();
           if (unconfirmedEmail) $('#auth-email').value = unconfirmedEmail;
-          authMessage('This account needs email confirmation. Use the Resend confirmation email option below.', 'error');
+          enterUnverifiedLogin(unconfirmedEmail);
           return;
         } else {
           if (!details?.session) throw new Error(details?.error || 'Invalid username or password.');
@@ -775,7 +817,7 @@ async function submitAuth(event) {
         const {error} = await supabaseClient.auth.signInWithPassword({email: identifier, password});
         if (error) {
           if (/email_not_confirmed|email not confirmed/i.test(`${error.code || ''} ${error.message || ''}`)) {
-            authMessage('This account needs email confirmation. Use the Resend confirmation email option below.', 'error');
+            enterUnverifiedLogin(identifier);
             return;
           } else {
             throw error;
@@ -826,6 +868,7 @@ async function resendConfirmationEmail(email, button) {
 async function sendPendingConfirmation() {
   let email = '';
   try { email = localStorage.getItem(PENDING_CONFIRMATION_KEY) || ''; } catch {}
+  if (!email && currentUser && !(currentUser.email_confirmed_at || currentUser.confirmed_at)) email = currentUser.email || '';
   if (email) await resendConfirmationEmail(email, $('#send-confirmation-button'));
 }
 

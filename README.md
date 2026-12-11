@@ -37,8 +37,8 @@ Open `index.html` in a modern browser. Searching and loading tracklists need an 
 The account system uses Supabase email and password authentication, with each user's collection stored in a row protected by Row Level Security. Sign in with either your email or username. To enable it:
 
 1. Create a Supabase project and copy its project URL and publishable key into `supabase-config.js`.
-2. In the Supabase SQL Editor, run `supabase-setup.sql` to create the collection and username tables, backfill usernames for existing accounts, install the unique-username trigger, username-to-email lookup, and authenticated-only community-rating aggregate, and create user-only collection policies. Run the updated script again on existing projects to apply these additions.
-3. Install and sign in to the [Supabase CLI](https://supabase.com/docs/guides/cli), then deploy the secure account-deletion function: `supabase functions deploy delete-account --project-ref nmjkvoecknhoiolefofj`.
+2. In the Supabase SQL Editor, run `supabase-setup.sql` to create the collection and username tables, backfill usernames for existing accounts, install the unique-username trigger and server-only rating helpers, and create user-only collection policies. Run the updated script again on existing projects to apply these additions.
+3. Install and sign in to the [Supabase CLI](https://supabase.com/docs/guides/cli), then deploy the account and rating functions: `supabase functions deploy delete-account --project-ref nmjkvoecknhoiolefofj`, `supabase functions deploy username-auth --no-verify-jwt --project-ref nmjkvoecknhoiolefofj`, and `supabase functions deploy community-ratings --project-ref nmjkvoecknhoiolefofj`.
 4. In Supabase Authentication settings, add your deployed Render URL to the allowed redirect URLs.
 5. Redeploy the Render site. Visitors can create accounts, sign in with a username or email, change passwords from account settings, or request a password reset link with a username or email. The reset email returns to the deployed site, so keep that URL in Supabase's allowed redirect URLs.
 

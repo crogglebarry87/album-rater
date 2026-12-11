@@ -645,15 +645,16 @@ async function submitAuth(event) {
         authMessage('Check your email for a confirmation link, then come back to sign in.', 'success');
       }
     } else {
-      let email = identifier;
       if (!identifier.includes('@')) {
-        const {data: resolvedEmail, error: lookupError} = await supabaseClient.rpc('side_a_email_for_username', {requested_username: identifier});
-        if (lookupError) throw lookupError;
-        if (!resolvedEmail) throw new Error('No account was found for that username.');
-        email = resolvedEmail;
+        const {data, error} = await supabaseClient.functions.invoke('username-auth', {body: {action: 'sign-in', username: identifier, password}});
+        if (error) throw error;
+        if (!data?.session) throw new Error(data?.error || 'Invalid username or password.');
+        const {error: sessionError} = await supabaseClient.auth.setSession(data.session);
+        if (sessionError) throw sessionError;
+      } else {
+        const {error} = await supabaseClient.auth.signInWithPassword({email: identifier, password});
+        if (error) throw error;
       }
-      const {error} = await supabaseClient.auth.signInWithPassword({email, password});
-      if (error) throw error;
       $('#auth-dialog').close();
     }
   } catch (error) {
@@ -737,15 +738,15 @@ async function sendPasswordReset() {
   button.textContent = 'Sending…';
   authMessage('');
   try {
-    let email = identifier;
     if (!identifier.includes('@')) {
-      const {data: resolvedEmail, error: lookupError} = await supabaseClient.rpc('side_a_email_for_username', {requested_username: identifier});
-      if (lookupError) throw lookupError;
-      if (!resolvedEmail) throw new Error('No account was found for that username.');
-      email = resolvedEmail;
+      const {error} = await supabaseClient.functions.invoke('username-auth', {
+        body: {action: 'password-reset', username: identifier, redirectTo: window.location.origin}
+      });
+      if (error) throw error;
+    } else {
+      const {error} = await supabaseClient.auth.resetPasswordForEmail(identifier, {redirectTo: window.location.origin});
+      if (error) throw error;
     }
-    const {error} = await supabaseClient.auth.resetPasswordForEmail(email, {redirectTo: window.location.origin});
-    if (error) throw error;
     authMessage('If an account exists for that email, a password reset link is on its way.', 'success');
   } catch (error) {
     authMessage(error.message || 'Could not send a password reset email. Please try again.', 'error');
@@ -1871,10 +1872,7 @@ async function getCommunityRating(kind, entityId) {
   if (cached && cached.expiresAt > Date.now()) return cached.value;
   if (communityRatingRequests.has(key)) return communityRatingRequests.get(key);
   const request = (async () => {
-    const {data, error} = await supabaseClient.rpc('side_a_community_ratings', {
-      requested_release_ids: kind === 'release' ? [String(entityId)] : [],
-      requested_artist_ids: kind === 'artist' ? [String(entityId)] : []
-    });
+    const {data, error} = await supabaseClient.functions.invoke('community-ratings', {body: {kind, entityId: String(entityId)}});
     if (error) throw error;
     const section = kind === 'release' ? 'releases' : 'artists';
     const value = data?.[section]?.[String(entityId)] || null;

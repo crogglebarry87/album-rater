@@ -5,3 +5,9 @@ verify_jwt = true
 
 [functions.catalog-token]
 verify_jwt = true
+
+[functions.username-auth]
+verify_jwt = false
+
+[functions.community-ratings]
+verify_jwt = true

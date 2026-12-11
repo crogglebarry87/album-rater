@@ -66,10 +66,10 @@ as $$
   limit 1;
 $$;
 
-revoke all on function public.side_a_email_for_username(text) from public;
-grant execute on function public.side_a_email_for_username(text) to anon, authenticated;
+revoke all on function public.side_a_email_for_username(text) from public, anon, authenticated;
+grant execute on function public.side_a_email_for_username(text) to service_role;
 
-create or replace function public.side_a_community_ratings(requested_release_ids text[] default '{}', requested_artist_ids text[] default '{}')
+create or replace function public.side_a_community_ratings_for_user(requested_user_id uuid, requested_release_ids text[] default '{}', requested_artist_ids text[] default '{}')
 returns jsonb
 language sql
 stable
@@ -90,8 +90,8 @@ as $$
         case when jsonb_typeof(album.value -> 'relatedEditions') = 'array' then album.value -> 'relatedEditions' else '[]'::jsonb end
       ) as related(value)
     ) as edition
-    where auth.uid() is not null
-      and collections.user_id <> auth.uid()
+    where requested_user_id is not null
+      and collections.user_id <> requested_user_id
       and (
         edition.value ->> 'id' = any(coalesce(requested_release_ids, '{}'::text[]))
         or edition.value ->> 'artistId' = any(coalesce(requested_artist_ids, '{}'::text[]))
@@ -163,8 +163,20 @@ as $$
   );
 $$;
 
-revoke all on function public.side_a_community_ratings(text[], text[]) from public, anon;
-grant execute on function public.side_a_community_ratings(text[], text[]) to authenticated;
+revoke all on function public.side_a_community_ratings_for_user(uuid, text[], text[]) from public, anon, authenticated;
+grant execute on function public.side_a_community_ratings_for_user(uuid, text[], text[]) to service_role;
+
+create or replace function public.side_a_community_ratings(requested_release_ids text[] default '{}', requested_artist_ids text[] default '{}')
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.side_a_community_ratings_for_user(auth.uid(), requested_release_ids, requested_artist_ids);
+$$;
+
+revoke all on function public.side_a_community_ratings(text[], text[]) from public, anon, authenticated;
 
 alter table public.side_a_profiles enable row level security;
 revoke all on table public.side_a_profiles from anon, authenticated;
@@ -208,3 +220,5 @@ drop trigger if exists side_a_sync_username on auth.users;
 create trigger side_a_sync_username
   after insert or update on auth.users
   for each row execute function public.sync_side_a_username();
+
+revoke all on function public.sync_side_a_username() from public, anon, authenticated;

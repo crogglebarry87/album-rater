@@ -567,7 +567,6 @@ html[data-theme="dark"] .remove-button.add-record-button{color:var(--green)}
 .matchup-song-card p{min-height:30px;margin:0;color:var(--muted);font-size:10px;line-height:1.5}
 .matchup-choice-button{display:flex;width:100%;justify-content:center;align-items:center;gap:7px;margin-top:16px;padding:10px 8px;border:1px solid var(--green-dark);border-radius:4px;background:var(--green-dark);color:var(--paper);font:600 11px var(--sans);cursor:pointer}
 .matchup-choice-button:hover{filter:brightness(1.1)}
-.matchup-choice-button small{padding:3px 5px;border-radius:3px;background:#ffffff20;font:9px var(--mono)}
 .matchup-versus{color:var(--muted);font:10px var(--mono);letter-spacing:.08em}
 .matchup-empty{grid-column:1/-1;padding:45px 20px;border:1px dashed var(--line);border-radius:5px;color:var(--muted);font:12px var(--sans);text-align:center}
 .matchup-new-button{display:block;margin:0 auto;padding:8px 13px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);font:10px var(--sans);cursor:pointer}

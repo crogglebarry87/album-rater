@@ -479,9 +479,7 @@ function updateAuthUI() {
   $('#password-reset-button').hidden = authMode !== 'signin';
   $('#resend-confirmation-link-button').hidden = !configured || signedIn || passwordRecoveryMode || authMode !== 'signin';
   $('#signup-username-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
-  $('#signup-playback-provider-field').hidden = authMode !== 'signup' || signedIn || passwordRecoveryMode;
   $('#signup-username').required = authMode === 'signup' && !signedIn && !passwordRecoveryMode;
-  $('#signup-playback-provider').required = authMode === 'signup' && !signedIn && !passwordRecoveryMode;
   $('#auth-email').type = authMode === 'signup' ? 'email' : 'text';
   $('#auth-email').autocomplete = authMode === 'signup' ? 'email' : 'username';
   $('#auth-identifier-label').childNodes[0].textContent = authMode === 'signup' ? 'Email' : 'Username or email';
@@ -653,7 +651,7 @@ async function submitAuth(event) {
   const identifier = $('#auth-email').value.trim();
   const password = $('#auth-password').value;
   const username = $('#signup-username').value.trim().toLowerCase();
-  const signupPlaybackProvider = normalizePlaybackProvider($('#signup-playback-provider').value);
+  const signupPlaybackProvider = normalizePlaybackProvider(playbackProvider);
   const submit = $('#auth-submit');
   if (authMode === 'signup' && !USERNAME_PATTERN.test(username)) {
     authMessage('Use a username with 3–20 letters, numbers, or underscores.', 'error');

@@ -12,6 +12,8 @@ const REDUCE_MOTION_KEY = 'side-a-reduce-motion-v1';
 const COMPACT_SHELF_KEY = 'side-a-compact-shelf-v1';
 const SHOW_SHARED_USERNAME_KEY = 'side-a-show-username-in-shares-v1';
 const SHOW_RECENT_USERNAME_KEY = 'side-a-show-username-in-recent-v1';
+const SHOW_RECENT_TRACK_RATINGS_KEY = 'side-a-show-track-ratings-in-recent-v1';
+const SHOW_RECENT_RELEASES_KEY = 'side-a-show-releases-in-recent-v1';
 const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
 let accentColor = loadAccentColor();
@@ -22,7 +24,9 @@ let fontSizePercent = loadFontSizePercent();
 let reduceMotion = loadBooleanSetting(REDUCE_MOTION_KEY, false);
 let compactShelf = loadBooleanSetting(COMPACT_SHELF_KEY, false);
 let showUsernameInSharedRatings = loadBooleanSetting(SHOW_SHARED_USERNAME_KEY, true);
-let showUsernameInRecentlyRated = loadBooleanSetting(SHOW_RECENT_USERNAME_KEY, true);
+let showUsernameInRecentlyRated = loadBooleanSetting(SHOW_RECENT_USERNAME_KEY, false);
+let showTrackRatingsInRecentlyRated = loadBooleanSetting(SHOW_RECENT_TRACK_RATINGS_KEY, true);
+let showRatedReleasesInRecentlyRated = loadBooleanSetting(SHOW_RECENT_RELEASES_KEY, true);
 function loadArtistRatingMode() {
   try { return localStorage.getItem(ARTIST_RATING_KEY) === 'releases' ? 'releases' : 'songs'; }
   catch { return 'songs'; }
@@ -130,6 +134,10 @@ let searchMatches = [];
 let searchArtistMatches = [];
 let popularAlbums = [];
 let popularArtists = [];
+let recentlyRatedItems = [];
+let recentlyRatedRequestId = 0;
+let recentlyRatedLoaded = false;
+let recentlyRatedStatus = '';
 let popularRequestId = 0;
 let popularLoaded = false;
 let discoverHasSearched = false;
@@ -502,6 +510,10 @@ function updateAuthUI() {
   const configured = Boolean(supabaseClient);
   const signedIn = Boolean(currentUser);
   const pendingConfirmationEmail = (() => { try { return localStorage.getItem(PENDING_CONFIRMATION_KEY) || ''; } catch { return ''; } })();
+  $('#show-username-in-recent').disabled = !signedIn;
+  $('#show-track-ratings-in-recent').disabled = !signedIn;
+  $('#show-releases-in-recent').disabled = !signedIn;
+  $('#recent-privacy-signin-note').hidden = signedIn;
   $('#sign-in-button').hidden = signedIn;
   $('#send-confirmation-button').hidden = signedIn || !configured || !pendingConfirmationEmail;
   $('#topbar-note').innerHTML = !signedIn && pendingConfirmationEmail
@@ -544,12 +556,21 @@ async function loadOwnProfileUsername(user) {
   if (!supabaseClient || !user?.id) return;
   try {
     const {data, error} = await supabaseClient.from('side_a_profiles')
-      .select('user_id, username').eq('user_id', user.id).maybeSingle();
+      .select('user_id, username, show_username_in_recently_rated, show_track_ratings_in_recently_rated, show_rated_releases_in_recently_rated').eq('user_id', user.id).maybeSingle();
     if (error) throw error;
     if (currentUser?.id !== user.id) return;
     currentProfileUsername = String(data?.username || '').toLowerCase();
+    showUsernameInRecentlyRated = data?.show_username_in_recently_rated === true;
+    showTrackRatingsInRecentlyRated = data?.show_track_ratings_in_recently_rated !== false;
+    showRatedReleasesInRecentlyRated = data?.show_rated_releases_in_recently_rated !== false;
+    try {
+      localStorage.setItem(SHOW_RECENT_USERNAME_KEY, String(showUsernameInRecentlyRated));
+      localStorage.setItem(SHOW_RECENT_TRACK_RATINGS_KEY, String(showTrackRatingsInRecentlyRated));
+      localStorage.setItem(SHOW_RECENT_RELEASES_KEY, String(showRatedReleasesInRecentlyRated));
+    } catch {}
+    applyUsernamePrivacy(false);
     updateAuthUI();
-    renderRecentlyRated();
+    if (activePage === 'discover') void loadRecentlyRatedReleases(true);
   } catch {
     // Keep the auth metadata fallback if the profile table is unavailable.
   }
@@ -635,6 +656,10 @@ async function loadAccountShelf(user, forceReload = false) {
 
 async function handleAuthSession(session) {
   const user = session?.user || null;
+  recentlyRatedRequestId++;
+  recentlyRatedItems = [];
+  recentlyRatedLoaded = false;
+  recentlyRatedStatus = '';
   if (!user) {
     accountShelfRequestId += 1;
     currentUser = null;
@@ -1169,13 +1194,64 @@ function applyCompactShelf(value = compactShelf, persist = true) {
 function applyUsernamePrivacy(persist = true) {
   $('#show-username-in-shares').checked = showUsernameInSharedRatings;
   $('#show-username-in-recent').checked = showUsernameInRecentlyRated;
+  $('#show-track-ratings-in-recent').checked = showTrackRatingsInRecentlyRated;
+  $('#show-releases-in-recent').checked = showRatedReleasesInRecentlyRated;
+  $('#show-username-in-recent').disabled = !currentUser;
+  $('#show-track-ratings-in-recent').disabled = !currentUser;
+  $('#show-releases-in-recent').disabled = !currentUser;
+  $('#recent-privacy-signin-note').hidden = Boolean(currentUser);
   if (persist) {
     try {
       localStorage.setItem(SHOW_SHARED_USERNAME_KEY, String(showUsernameInSharedRatings));
       localStorage.setItem(SHOW_RECENT_USERNAME_KEY, String(showUsernameInRecentlyRated));
+      localStorage.setItem(SHOW_RECENT_TRACK_RATINGS_KEY, String(showTrackRatingsInRecentlyRated));
+      localStorage.setItem(SHOW_RECENT_RELEASES_KEY, String(showRatedReleasesInRecentlyRated));
     } catch { /* Keep privacy choices for this page view. */ }
   }
   renderRecentlyRated();
+}
+
+async function saveRecentPrivacySetting(field, value) {
+  const settings = {
+    show_username_in_recently_rated: {
+      key: SHOW_RECENT_USERNAME_KEY,
+      get: () => showUsernameInRecentlyRated,
+      set: next => { showUsernameInRecentlyRated = next; }
+    },
+    show_track_ratings_in_recently_rated: {
+      key: SHOW_RECENT_TRACK_RATINGS_KEY,
+      get: () => showTrackRatingsInRecentlyRated,
+      set: next => { showTrackRatingsInRecentlyRated = next; }
+    },
+    show_rated_releases_in_recently_rated: {
+      key: SHOW_RECENT_RELEASES_KEY,
+      get: () => showRatedReleasesInRecentlyRated,
+      set: next => { showRatedReleasesInRecentlyRated = next; }
+    }
+  };
+  const setting = settings[field];
+  if (!setting) return;
+  if (!currentUser || !supabaseClient) {
+    applyUsernamePrivacy(false);
+    accountMessage('#recent-username-privacy-message', 'Sign in to change privacy for a community shelf.');
+    return;
+  }
+  const previous = setting.get();
+  setting.set(Boolean(value));
+  applyUsernamePrivacy();
+  accountMessage('#recent-username-privacy-message', 'Saving privacy setting…');
+  const userId = currentUser.id;
+  try {
+    const {error} = await supabaseClient.from('side_a_profiles')
+      .update({[field]: Boolean(value)}).eq('user_id', userId);
+    if (error) throw error;
+    try { localStorage.setItem(setting.key, String(Boolean(value))); } catch {}
+    accountMessage('#recent-username-privacy-message', 'Privacy setting saved.');
+  } catch (error) {
+    setting.set(previous);
+    applyUsernamePrivacy();
+    accountMessage('#recent-username-privacy-message', `Could not save this privacy setting: ${error.message}. Run the latest Supabase setup SQL if this setting is unavailable.`, 'error');
+  }
 }
 
 function applyArtistRatingMode(mode, persist = true) {
@@ -2271,23 +2347,19 @@ async function getPopularCatalogItems() {
   return {albums, artists: artists.filter((artist, index) => artists.findIndex(item => item.artistId === artist.artistId) === index)};
 }
 
-function recentlyRatedAt(record) {
-  const timestamps = uniqueTrackEntries([record])
-    .filter(({track}) => track.rating != null)
-    .map(({track}) => Number(track.ratedAt))
-    .filter(Number.isFinite);
-  return timestamps.length ? Math.max(...timestamps) : Number(record.addedAt) || 0;
-}
-
-function recentlyRatedMarkup(record) {
-  const info = scoreInfo(record);
-  const kind = String(record.type || 'ALBUM').toUpperCase();
-  const average = info.average == null ? 'No average' : `${formatAverage(info.average)} / 10`;
-  const cover = record.artwork
-    ? `<img src="${escapeAttr(artwork(record.artwork, 180))}" alt="" loading="lazy">`
-    : `<span class="recent-release-fallback" aria-hidden="true">${escapeHTML([...record.title][0] || 'A')}</span>`;
-  const label = `Open ${record.title} by ${record.artist}. Average ${average}. ${info.count} of ${info.total} tracks rated.`;
-  return `<button class="recent-release-card" type="button" data-open-recent-release="${escapeAttr(record.id)}" aria-label="${escapeAttr(label)}">${cover}<span class="recent-release-copy"><strong title="${escapeAttr(record.title)}">${escapeHTML(record.title)}</strong><small>${escapeHTML(record.artist)}</small><span class="recent-release-meta"><span>${escapeHTML(kind)}</span><span>${info.count}/${info.total} · ${Math.round(info.count / info.total * 100)}% rated</span><b>${escapeHTML(average)}</b></span></span></button>`;
+function recentlyRatedMarkup(release, index) {
+  const kind = String(release.type || 'ALBUM').toUpperCase();
+  const average = Number.isFinite(Number(release.average)) ? `${formatAverage(Number(release.average))} / 10` : 'No average';
+  const cover = release.artwork
+    ? `<img src="${escapeAttr(artwork(release.artwork, 180))}" alt="" loading="lazy">`
+    : `<span class="recent-release-fallback" aria-hidden="true">${escapeHTML([...String(release.title || 'A')][0])}</span>`;
+  const usernames = Array.isArray(release.usernames) ? release.usernames : [];
+  const credited = usernames.slice(0, 2).map(username => `@${username}`).join(', ');
+  const moreNames = usernames.length > 2 ? ` +${usernames.length - 2}` : '';
+  const byline = credited ? `${credited}${moreNames}` : 'Community rated';
+  const listeners = Number(release.listener_count) || 0;
+  const label = `View ${release.title} by ${release.artist}. Community average ${average} from ${listeners} ${listeners === 1 ? 'listener' : 'listeners'}.`;
+  return `<button class="recent-release-card" type="button" data-open-recent-release="${index}" aria-label="${escapeAttr(label)}">${cover}<span class="recent-release-copy"><strong title="${escapeAttr(release.title)}">${escapeHTML(release.title)}</strong><small>${escapeHTML(release.artist)}</small><span class="recent-release-meta"><span>${escapeHTML(kind)}</span><span>${listeners} ${listeners === 1 ? 'listener' : 'listeners'}</span><b>${escapeHTML(average)}</b></span><small class="recent-release-byline">${escapeHTML(byline)}</small></span></button>`;
 }
 
 function updateRecentlyRatedScroll() {
@@ -2303,23 +2375,83 @@ function updateRecentlyRatedScroll() {
 function renderRecentlyRated() {
   const section = $('#recently-rated-section');
   if (!section) return;
-  const releases = records.filter(record => {
-    const info = scoreInfo(record);
-    return info.total > 0 && info.count / info.total >= 0.75;
-  }).sort((a, b) => recentlyRatedAt(b) - recentlyRatedAt(a));
   const track = $('#recently-rated-track');
-  const usernameNode = $('#recently-rated-username');
-  const username = currentProfileUsername || String(currentUser?.user_metadata?.username || '').toLowerCase();
-  const showUsername = Boolean(currentUser && showUsernameInRecentlyRated && USERNAME_PATTERN.test(username));
-  usernameNode.hidden = !showUsername;
-  usernameNode.textContent = showUsername ? `@${username}` : '';
-  section.hidden = releases.length === 0;
-  if (!releases.length) {
+  const message = $('#recently-rated-message');
+  section.hidden = !supabaseClient;
+  message.textContent = recentlyRatedStatus || (recentlyRatedLoaded && !recentlyRatedItems.length
+    ? 'No other shelves have qualifying recently rated releases yet.'
+    : recentlyRatedLoaded ? '' : 'Loading community releases…');
+  if (!recentlyRatedItems.length) {
     track.replaceChildren();
     return;
   }
-  track.innerHTML = `<div class="recently-rated-group">${releases.map(recentlyRatedMarkup).join('')}</div>`;
+  track.innerHTML = `<div class="recently-rated-group">${recentlyRatedItems.map(recentlyRatedMarkup).join('')}</div>`;
   updateRecentlyRatedScroll();
+}
+
+async function loadRecentlyRatedReleases(force = false) {
+  if (!supabaseClient) {
+    renderRecentlyRated();
+    return;
+  }
+  if (!force && recentlyRatedLoaded) {
+    renderRecentlyRated();
+    return;
+  }
+  const requestId = ++recentlyRatedRequestId;
+  recentlyRatedStatus = '';
+  recentlyRatedLoaded = false;
+  recentlyRatedItems = [];
+  renderRecentlyRated();
+  try {
+    const {data, error} = await supabaseClient.rpc('side_a_recently_rated_releases', {requested_limit: 30});
+    if (requestId !== recentlyRatedRequestId) return;
+    if (error) throw error;
+    recentlyRatedItems = Array.isArray(data) ? data : [];
+    recentlyRatedLoaded = true;
+    recentlyRatedStatus = '';
+  } catch (error) {
+    if (requestId !== recentlyRatedRequestId) return;
+    recentlyRatedItems = [];
+    recentlyRatedLoaded = true;
+    recentlyRatedStatus = `Could not load community releases. Run the latest Supabase setup SQL. ${error.message}`;
+  }
+  renderRecentlyRated();
+}
+
+function renderRecentlyRatedContributors(contributors) {
+  if (!contributors.length) return '<p class="recently-rated-detail-empty">No listeners have chosen to share individual track ratings for this release.</p>';
+  return contributors.map(contributor => {
+    const name = contributor.username ? `@${contributor.username}` : 'Anonymous listener';
+    const tracks = Array.isArray(contributor.tracks) ? contributor.tracks : [];
+    return `<section class="recently-rated-contributor"><div class="recently-rated-contributor-heading"><strong>${escapeHTML(name)}</strong><span>${escapeHTML(formatAverage(Number(contributor.average)))} / 10</span></div><div class="recently-rated-track-scores">${tracks.map(track => `<div><span>${escapeHTML(track.name)}</span><b>${escapeHTML(formatAverage(Number(track.rating)))}</b></div>`).join('')}</div></section>`;
+  }).join('');
+}
+
+async function openRecentlyRatedDetail(release) {
+  const dialog = $('#recently-rated-dialog');
+  $('#recently-rated-detail-kicker').textContent = `${String(release.type || 'ALBUM').toUpperCase()} · COMMUNITY RATING`;
+  $('#recently-rated-detail-title').textContent = release.title || 'Untitled release';
+  $('#recently-rated-detail-artist').textContent = release.artist || 'Unknown artist';
+  $('#recently-rated-detail-score').textContent = formatAverage(Number(release.average));
+  const listenerCount = Number(release.listener_count) || 0;
+  $('#recently-rated-detail-count').textContent = `/ 10 · ${listenerCount} ${listenerCount === 1 ? 'listener' : 'listeners'}; each rated at least 75% of tracks`;
+  $('#recently-rated-detail-users').textContent = 'Individual track ratings are shown according to each listener’s privacy setting.';
+  const art = $('#recently-rated-detail-art');
+  art.hidden = !release.artwork;
+  if (release.artwork) art.src = artwork(release.artwork, 600);
+  const contributors = $('#recently-rated-detail-contributors');
+  contributors.innerHTML = '<p class="recently-rated-detail-empty">Loading shared track ratings…</p>';
+  if (!dialog.open) dialog.showModal();
+  try {
+    const {data, error} = await supabaseClient.rpc('side_a_recently_rated_release_details', {
+      requested_release_id: String(release.release_id), requested_limit: 30
+    });
+    if (error) throw error;
+    contributors.innerHTML = renderRecentlyRatedContributors(Array.isArray(data) ? data : []);
+  } catch (error) {
+    contributors.innerHTML = `<p class="recently-rated-detail-empty">Could not load track ratings. Run the latest Supabase setup SQL. ${escapeHTML(error.message)}</p>`;
+  }
 }
 
 function renderPopularDiscover() {
@@ -2745,7 +2877,7 @@ function setPage(page) {
   if (activePage === 'stats') renderStats();
   if (activePage === 'matchup') chooseSongMatchup();
   if (activePage === 'discover') {
-    renderRecentlyRated();
+    void loadRecentlyRatedReleases(true);
     if (!discoverHasSearched) void loadPopularDiscover();
   }
   window.scrollTo(0, 0);
@@ -3311,8 +3443,13 @@ $('#popular-section').addEventListener('click', event => {
 });
 $('#recently-rated-viewport').addEventListener('click', event => {
   const button = event.target.closest('[data-open-recent-release]');
-  const record = records.find(item => String(item.id) === button?.dataset.openRecentRelease);
-  if (record) openRecord(record.id);
+  const release = recentlyRatedItems[Number(button?.dataset.openRecentRelease)];
+  if (release) void openRecentlyRatedDetail(release);
+});
+$('#recently-rated-dialog-close').addEventListener('click', () => $('#recently-rated-dialog').close());
+$('#recently-rated-dialog-done').addEventListener('click', () => $('#recently-rated-dialog').close());
+$('#recently-rated-dialog').addEventListener('click', event => {
+  if (event.target === $('#recently-rated-dialog')) $('#recently-rated-dialog').close();
 });
 $('#artist-back').addEventListener('click', () => setPage(artistReturnPage));
 $('#artist-save-button').addEventListener('click', () => {
@@ -3820,8 +3957,13 @@ $('#show-username-in-shares').addEventListener('change', event => {
   applyUsernamePrivacy();
 });
 $('#show-username-in-recent').addEventListener('change', event => {
-  showUsernameInRecentlyRated = event.target.checked;
-  applyUsernamePrivacy();
+  void saveRecentPrivacySetting('show_username_in_recently_rated', event.target.checked);
+});
+$('#show-track-ratings-in-recent').addEventListener('change', event => {
+  void saveRecentPrivacySetting('show_track_ratings_in_recently_rated', event.target.checked);
+});
+$('#show-releases-in-recent').addEventListener('change', event => {
+  void saveRecentPrivacySetting('show_rated_releases_in_recently_rated', event.target.checked);
 });
 window.addEventListener('resize', updateRecentlyRatedScroll, {passive: true});
 document.addEventListener('pointerdown', event => {

@@ -41,8 +41,20 @@ create policy "Users can delete their own Side A collection"
 create table if not exists public.side_a_profiles (
   user_id uuid primary key references auth.users (id) on delete cascade,
   username text not null check (username ~ '^[a-z0-9_]{3,20}$'),
+  show_username_in_recently_rated boolean not null default false,
+  show_track_ratings_in_recently_rated boolean not null default true,
+  show_rated_releases_in_recently_rated boolean not null default true,
   updated_at timestamptz not null default now()
 );
+
+alter table public.side_a_profiles
+  add column if not exists show_username_in_recently_rated boolean not null default false;
+
+alter table public.side_a_profiles
+  add column if not exists show_track_ratings_in_recently_rated boolean not null default true;
+
+alter table public.side_a_profiles
+  add column if not exists show_rated_releases_in_recently_rated boolean not null default true;
 
 create unique index if not exists side_a_profiles_username_lower_key
   on public.side_a_profiles (lower(username));
@@ -179,6 +191,226 @@ $$;
 revoke all on function public.side_a_community_ratings(text[], text[]) from public, anon;
 grant execute on function public.side_a_community_ratings(text[], text[]) to authenticated;
 
+create or replace function public.side_a_recently_rated_releases(requested_limit integer default 30)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with shelf_releases as (
+    select collections.user_id, collections.updated_at, album.value as release
+    from public.side_a_collections as collections
+    left join public.side_a_profiles as privacy on privacy.user_id = collections.user_id
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(collections.albums) = 'array' then collections.albums else '[]'::jsonb end
+    ) as album(value)
+    where (auth.uid() is null or collections.user_id <> auth.uid())
+      and coalesce(privacy.show_rated_releases_in_recently_rated, true)
+  ),
+  track_rows as (
+    select releases.user_id,
+      releases.updated_at,
+      releases.release ->> 'id' as release_id,
+      coalesce(releases.release ->> 'title', releases.release ->> 'name', 'Untitled release') as title,
+      coalesce(releases.release ->> 'artist', 'Unknown artist') as artist,
+      coalesce(releases.release ->> 'artwork', '') as artwork,
+      coalesce(releases.release ->> 'type', 'ALBUM') as release_type,
+      track.ordinality,
+      case
+        when coalesce(track.value ->> 'name', '') <> '' then
+          lower(regexp_replace(coalesce(track.value ->> 'artist', releases.release ->> 'artist', ''), '[^[:alnum:]]', '', 'g'))
+            || ':' || lower(regexp_replace(track.value ->> 'name', '[^[:alnum:]]', '', 'g'))
+        else 'unmatched:' || coalesce(releases.release ->> 'id', '') || ':' || coalesce(track.value ->> 'id', track.ordinality::text)
+      end as track_key,
+      case
+        when coalesce(track.value ->> 'rating', '') ~ '^[0-9]+([.][0-9]+)?$'
+        then (track.value ->> 'rating')::numeric
+        else null
+      end as rating,
+      case
+        when coalesce(track.value ->> 'ratedAt', '') ~ '^[0-9]+([.][0-9]+)?$'
+        then to_timestamp((track.value ->> 'ratedAt')::double precision / 1000.0)
+        else null
+      end as rated_at
+    from shelf_releases as releases
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(releases.release -> 'tracks') = 'array' then releases.release -> 'tracks' else '[]'::jsonb end
+    ) with ordinality as track(value, ordinality)
+    where coalesce(releases.release ->> 'id', '') <> ''
+  ),
+  unique_tracks as (
+    select distinct on (user_id, release_id, track_key)
+      user_id, updated_at, release_id, title, artist, artwork, release_type, track_key, rating, rated_at
+    from track_rows
+    order by user_id, release_id, track_key, ordinality
+  ),
+  per_user_releases as (
+    select user_id, release_id,
+      max(title) as title,
+      max(artist) as artist,
+      max(artwork) as artwork,
+      max(release_type) as release_type,
+      avg(rating) filter (where rating between 1 and 10) as average,
+      count(*)::integer as total_tracks,
+      count(*) filter (where rating between 1 and 10)::integer as rated_tracks,
+      greatest(coalesce(max(rated_at), '-infinity'::timestamptz), max(updated_at)) as last_rated_at
+    from unique_tracks
+    group by user_id, release_id
+    having count(*) > 0
+      and count(*) filter (where rating between 1 and 10)::numeric / count(*) >= 0.75
+  ),
+  contributors as (
+    select releases.*,
+      profiles.username,
+      coalesce(profiles.show_username_in_recently_rated, true) as show_username
+    from per_user_releases as releases
+    left join public.side_a_profiles as profiles on profiles.user_id = releases.user_id
+  ),
+  community_releases as (
+    select release_id,
+      max(title) as title,
+      max(artist) as artist,
+      max(artwork) as artwork,
+      max(release_type) as release_type,
+      round(avg(average), 2) as average,
+      count(*)::integer as listener_count,
+      sum(rated_tracks)::integer as rated_tracks,
+      sum(total_tracks)::integer as total_tracks,
+      max(last_rated_at) as last_rated_at,
+      coalesce(jsonb_agg(distinct username order by username) filter (where show_username and username is not null and username <> ''), '[]'::jsonb) as usernames
+    from contributors
+    group by release_id
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'release_id', release_id,
+    'title', title,
+    'artist', artist,
+    'artwork', artwork,
+    'type', release_type,
+    'average', average,
+    'listener_count', listener_count,
+    'rated_tracks', rated_tracks,
+    'total_tracks', total_tracks,
+    'last_rated_at', last_rated_at,
+    'usernames', usernames
+  ) order by last_rated_at desc), '[]'::jsonb)
+  from (
+    select * from community_releases
+    order by last_rated_at desc
+    limit greatest(1, least(coalesce(requested_limit, 30), 60))
+  ) as recent;
+$$;
+
+revoke all on function public.side_a_recently_rated_releases(integer) from public;
+grant execute on function public.side_a_recently_rated_releases(integer) to anon, authenticated;
+
+create or replace function public.side_a_recently_rated_release_details(requested_release_id text, requested_limit integer default 30)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with shelf_releases as (
+    select collections.user_id, collections.updated_at, album.value as release
+    from public.side_a_collections as collections
+    left join public.side_a_profiles as privacy on privacy.user_id = collections.user_id
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(collections.albums) = 'array' then collections.albums else '[]'::jsonb end
+    ) as album(value)
+    where coalesce(album.value ->> 'id', '') = requested_release_id
+      and coalesce(privacy.show_rated_releases_in_recently_rated, true)
+      and (auth.uid() is null or collections.user_id <> auth.uid())
+  ),
+  track_rows as (
+    select releases.user_id,
+      releases.updated_at,
+      releases.release ->> 'id' as release_id,
+      coalesce(releases.release ->> 'title', releases.release ->> 'name', 'Untitled release') as title,
+      coalesce(releases.release ->> 'artist', 'Unknown artist') as artist,
+      coalesce(releases.release ->> 'artwork', '') as artwork,
+      coalesce(releases.release ->> 'type', 'ALBUM') as release_type,
+      track.ordinality,
+      coalesce(track.value ->> 'name', '') as track_name,
+      case
+        when coalesce(track.value ->> 'name', '') <> '' then
+          lower(regexp_replace(coalesce(track.value ->> 'artist', releases.release ->> 'artist', ''), '[^[:alnum:]]', '', 'g'))
+            || ':' || lower(regexp_replace(track.value ->> 'name', '[^[:alnum:]]', '', 'g'))
+        else 'unmatched:' || coalesce(releases.release ->> 'id', '') || ':' || coalesce(track.value ->> 'id', track.ordinality::text)
+      end as track_key,
+      case
+        when coalesce(track.value ->> 'rating', '') ~ '^[0-9]+([.][0-9]+)?$'
+        then (track.value ->> 'rating')::numeric
+        else null
+      end as rating,
+      case
+        when coalesce(track.value ->> 'ratedAt', '') ~ '^[0-9]+([.][0-9]+)?$'
+        then to_timestamp((track.value ->> 'ratedAt')::double precision / 1000.0)
+        else null
+      end as rated_at
+    from shelf_releases as releases
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(releases.release -> 'tracks') = 'array' then releases.release -> 'tracks' else '[]'::jsonb end
+    ) with ordinality as track(value, ordinality)
+  ),
+  unique_tracks as (
+    select distinct on (user_id, release_id, track_key)
+      user_id, updated_at, release_id, title, artist, artwork, release_type, ordinality, track_name, track_key, rating, rated_at
+    from track_rows
+    order by user_id, release_id, track_key, ordinality
+  ),
+  qualifying_releases as (
+    select user_id, release_id,
+      max(title) as title,
+      max(artist) as artist,
+      max(artwork) as artwork,
+      max(release_type) as release_type,
+      avg(rating) filter (where rating between 1 and 10) as average,
+      count(*)::integer as total_tracks,
+      count(*) filter (where rating between 1 and 10)::integer as rated_tracks,
+      greatest(coalesce(max(rated_at), '-infinity'::timestamptz), max(updated_at)) as last_rated_at
+    from unique_tracks
+    group by user_id, release_id
+    having count(*) > 0
+      and count(*) filter (where rating between 1 and 10)::numeric / count(*) >= 0.75
+  ),
+  visible_contributors as (
+    select qualifying.*, profiles.username,
+      coalesce(profiles.show_username_in_recently_rated, true) as show_username
+    from qualifying_releases as qualifying
+    join public.side_a_profiles as profiles on profiles.user_id = qualifying.user_id
+    where coalesce(profiles.show_track_ratings_in_recently_rated, true)
+      and (auth.uid() is null or qualifying.user_id <> auth.uid())
+  ),
+  contributor_details as (
+    select contributors.*,
+      coalesce(track_data.tracks, '[]'::jsonb) as tracks
+    from visible_contributors as contributors
+    left join lateral (
+      select jsonb_agg(jsonb_build_object('name', track_name, 'rating', rating) order by ordinality) as tracks
+      from unique_tracks as tracks
+      where tracks.user_id = contributors.user_id
+        and tracks.release_id = contributors.release_id
+        and tracks.rating between 1 and 10
+    ) as track_data on true
+    order by contributors.last_rated_at desc
+    limit greatest(1, least(coalesce(requested_limit, 30), 60))
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'username', case when show_username then username else null end,
+    'average', round(average, 2),
+    'rated_tracks', rated_tracks,
+    'total_tracks', total_tracks,
+    'last_rated_at', last_rated_at,
+    'tracks', tracks
+  ) order by last_rated_at desc), '[]'::jsonb)
+  from contributor_details;
+$$;
+
+revoke all on function public.side_a_recently_rated_release_details(text, integer) from public;
+grant execute on function public.side_a_recently_rated_release_details(text, integer) to anon, authenticated;
+
 alter table public.side_a_profiles enable row level security;
 revoke all on table public.side_a_profiles from public, anon, authenticated;
 
@@ -193,8 +425,8 @@ create policy "Users update their own profile"
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 
-grant select (user_id, username) on table public.side_a_profiles to authenticated;
-grant update (username) on table public.side_a_profiles to authenticated;
+grant select (user_id, username, show_username_in_recently_rated, show_track_ratings_in_recently_rated, show_rated_releases_in_recently_rated) on table public.side_a_profiles to authenticated;
+grant update (username, show_username_in_recently_rated, show_track_ratings_in_recently_rated, show_rated_releases_in_recently_rated) on table public.side_a_profiles to authenticated;
 
 drop view if exists public.side_a_public_usernames;
 

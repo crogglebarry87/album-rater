@@ -743,8 +743,21 @@ html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#2
 .recent-release-copy>strong,.recent-release-copy>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recent-release-copy>strong{font:500 0.8125rem var(--serif)}
 .recent-release-copy>small{color:var(--muted);font-size:0.5625rem}
+.recent-release-copy>.recent-release-byline{margin-top:1px;color:var(--muted);font:0.5rem var(--sans)}
 .recent-release-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;margin-top:3px;color:var(--muted);font:0.5rem var(--mono)}
 .recent-release-meta b{color:var(--green-dark);font-weight:500}
+.recently-rated-message{margin:9px 0 0;color:var(--muted);font-size:0.6875rem}
+.recently-rated-message:empty{display:none}
+.recently-rated-detail-section{max-height:48vh;overflow:auto;padding-top:4px}
+.recently-rated-contributor{margin:9px 0 0;padding:10px;border:1px solid var(--line);border-radius:4px;background:var(--surface-raised)}
+.recently-rated-contributor-heading{display:flex;justify-content:space-between;gap:12px;padding-bottom:7px;border-bottom:1px solid var(--line);font:0.625rem var(--mono)}
+.recently-rated-contributor-heading span{color:var(--green);white-space:nowrap}
+.recently-rated-track-scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 12px;padding-top:5px}
+.recently-rated-track-scores>div{display:flex;justify-content:space-between;gap:8px;min-width:0;padding:5px 0;border-bottom:1px solid var(--line);font-size:0.625rem}
+.recently-rated-track-scores>div span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.recently-rated-track-scores>div b{color:var(--ink);font:0.625rem var(--mono)}
+.recently-rated-detail-empty{margin:10px 0;color:var(--muted);font-size:0.6875rem;line-height:1.5}
+#recently-rated-detail-users{max-width:75%;line-height:1.45;letter-spacing:normal}
 @keyframes recent-releases-scroll{to{transform:translateX(var(--recent-scroll-distance,0px))}}
 html[data-reduce-motion="true"] .recently-rated-track{animation:none}
 html[data-reduce-motion="true"] .recently-rated-viewport{overflow-x:auto}

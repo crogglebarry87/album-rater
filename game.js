@@ -23,13 +23,6 @@ function loadArtistRatingMode() {
   try { return localStorage.getItem(ARTIST_RATING_KEY) === 'releases' ? 'releases' : 'songs'; }
   catch { return 'songs'; }
 }
-function loadTheme() {
-  try {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved === 'black' || localStorage.getItem('side-a-high-contrast-v1') === 'true') return 'black';
-    return ['light', 'medium'].includes(saved) ? saved : 'dark';
-  } catch { return 'dark'; }
-}
 function loadAccentColor() {
   try {
     const saved = localStorage.getItem(ACCENT_COLOR_KEY);
@@ -65,7 +58,6 @@ const COLLECTION_TABLE = 'side_a_collections';
 const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 const API = 'https://itunes.apple.com';
 const CATALOG_PROVIDERS = ['itunes', 'spotify', 'apple'];
-const catalogProvider = 'itunes';
 let playbackProvider = loadPlaybackProvider();
 const catalogTokenCache = new Map();
 const catalogTokenRequests = new Map();
@@ -134,7 +126,6 @@ let searchMatches = [];
 let searchArtistMatches = [];
 let popularAlbums = [];
 let popularArtists = [];
-let popularProvider = '';
 let popularRequestId = 0;
 let popularLoaded = false;
 let discoverHasSearched = false;
@@ -147,6 +138,8 @@ let activeSuggestionIndex = -1;
 let artistRequestId = 0;
 let supabaseClient = null;
 let currentUser = null;
+let guestModeSelected = false;
+let sharedReleaseStarted = false;
 const PENDING_CONFIRMATION_KEY = 'side-a-pending-confirmation-email';
 let currentProfileUsername = '';
 let accountShelfRequestId = 0;
@@ -158,6 +151,17 @@ let cloudShelfRowsSupported = true;
 let authMode = 'signin';
 
 const $ = (selector, root = document) => root.querySelector(selector);
+function updateEntryScreen(signedIn = Boolean(currentUser)) {
+  const showWelcome = !signedIn && !guestModeSelected;
+  $('#entry-loading').hidden = true;
+  $('#welcome-screen').hidden = !showWelcome;
+  $('#app-shell').hidden = showWelcome;
+  if (!showWelcome && !sharedReleaseStarted) {
+    sharedReleaseStarted = true;
+    void openSharedReleaseFromUrl();
+  }
+}
+
 async function showBuildCommit() {
   const link = $('#build-commit');
   if (!link) return;
@@ -639,9 +643,12 @@ async function handleAuthSession(session) {
     if (syncAllSongRatings()) try { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); } catch {}
     updateAuthUI();
     renderLibrary();
+    updateEntryScreen(false);
     if (activePage === 'discover' && !discoverHasSearched) void loadPopularDiscover(true);
     return;
   }
+  guestModeSelected = false;
+  updateEntryScreen(true);
   if (user.email_confirmed_at || user.confirmed_at) {
     try { localStorage.removeItem(PENDING_CONFIRMATION_KEY); } catch {}
   }
@@ -655,6 +662,7 @@ function initializeAuth() {
   if (configured && window.supabase?.createClient) {
     supabaseClient = window.supabase.createClient(config.url, config.publishableKey);
     supabaseClient.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') guestModeSelected = false;
       if (event === 'PASSWORD_RECOVERY') {
         passwordRecoveryMode = true;
         setTimeout(() => {
@@ -666,13 +674,20 @@ function initializeAuth() {
       setTimeout(() => handleAuthSession(session), 0);
     });
     supabaseClient.auth.getSession().then(({data, error}) => {
-      if (error) authMessage(error.message, 'error');
+      if (error) {
+        authMessage(error.message, 'error');
+        void handleAuthSession(null);
+      }
       else handleAuthSession(data.session);
+    }).catch(error => {
+      authMessage(error.message || 'Could not check your sign-in status.', 'error');
+      void handleAuthSession(null);
     });
   } else if (configured) {
     $('#auth-config-note').textContent = 'The sign-in library did not load. Check your internet connection and reload the page.';
   }
   updateAuthUI();
+  if (!configured || !window.supabase?.createClient) updateEntryScreen(false);
 }
 
 async function submitAuth(event) {
@@ -1001,7 +1016,6 @@ function applyTheme(theme, persist = true) {
   document.querySelectorAll('[data-theme-mode]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.themeMode === root.dataset.theme));
   });
-  root.dataset.highContrast = '';
   if (persist) {
     try {
       localStorage.setItem(THEME_KEY, normalized);
@@ -2219,19 +2233,17 @@ function renderPopularDiscover() {
 
 async function loadPopularDiscover(force = false) {
   if (discoverHasSearched) return;
-  if (!force && popularLoaded && popularProvider === catalogProvider) {
+  if (!force && popularLoaded) {
     renderPopularDiscover();
     return;
   }
   const requestId = ++popularRequestId;
-  const provider = catalogProvider;
-  popularProvider = provider;
   popularLoaded = false;
   $('#popular-section').hidden = false;
   $('#popular-message').textContent = 'Loading popular releases and artists…';
   try {
-    const items = await getPopularCatalogItems(provider);
-    if (requestId !== popularRequestId || provider !== catalogProvider || discoverHasSearched) return;
+    const items = await getPopularCatalogItems();
+    if (requestId !== popularRequestId || discoverHasSearched) return;
     popularAlbums = items.albums;
     popularArtists = items.artists;
     popularLoaded = true;
@@ -2853,7 +2865,7 @@ async function openDetailArtist(button) {
   if (!artist?.artistId) {
     button.disabled = true;
     try {
-      const matches = await searchArtists(record.artist, record.catalogProvider || catalogEntityParts(record.id).provider);
+      const matches = await searchArtists(record.artist);
       artist = matches.find(item => normalizeArtistName(item.artistName) === normalizeArtistName(record.artist)) || matches[0];
     } catch {}
     button.disabled = false;
@@ -3491,6 +3503,22 @@ $('#sign-in-button').addEventListener('click', () => {
   updateAuthUI();
   $('#auth-dialog').showModal();
 });
+$('#welcome-signin').addEventListener('click', () => {
+  authMode = 'signin';
+  authMessage('');
+  updateAuthUI();
+  $('#auth-dialog').showModal();
+});
+$('#welcome-signup').addEventListener('click', () => {
+  authMode = 'signup';
+  authMessage('');
+  updateAuthUI();
+  $('#auth-dialog').showModal();
+});
+$('#welcome-guest').addEventListener('click', () => {
+  guestModeSelected = true;
+  updateEntryScreen(false);
+});
 $('#send-confirmation-button').addEventListener('click', sendPendingConfirmation);
 $('#retry-cloud-shelf').addEventListener('click', async () => {
   if (!currentUser) return;
@@ -3718,4 +3746,3 @@ renderLibrary();
 initializeSearchSelects();
 new MutationObserver(() => initializeSearchSelects($('#shelf-rows'))).observe($('#shelf-rows'), {childList: true, subtree: true});
 initializeAuth();
-void openSharedReleaseFromUrl();

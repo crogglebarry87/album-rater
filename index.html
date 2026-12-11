@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171717">
   <title>Side A — your record shelf</title>
-  <script>(()=>{try{const mode=localStorage.getItem('side-a-theme-v1');const black=localStorage.getItem('side-a-high-contrast-v1')==='true'||mode==='black';document.documentElement.dataset.theme=black?'black':mode==='light'?'light':'dark';document.documentElement.dataset.highContrast='';document.documentElement.dataset.accent='forest'}catch{document.documentElement.dataset.theme='dark';document.documentElement.dataset.highContrast='';document.documentElement.dataset.accent='forest'}})()</script>
+  <script>(()=>{try{const mode=localStorage.getItem('side-a-theme-v1');const black=localStorage.getItem('side-a-high-contrast-v1')==='true'||mode==='black';document.documentElement.dataset.theme=black?'black':mode==='light'?'light':mode==='medium'?'medium':'dark';document.documentElement.dataset.accent='forest'}catch{document.documentElement.dataset.theme='dark';document.documentElement.dataset.accent='forest'}})()</script>
   <link rel="preconnect" href="https://itunes.apple.com">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="style.css">
@@ -14,7 +14,35 @@
   <script src="game.js" defer></script>
 </head>
 <body>
-  <div class="app-shell">
+  <div class="entry-loading" id="entry-loading" aria-live="polite">Loading Side A…</div>
+  <main class="welcome-screen" id="welcome-screen" hidden>
+    <div class="welcome-shell">
+      <header class="welcome-header">
+        <a class="welcome-brand" href="#" aria-label="Side A"><span class="brand-mark">a</span><span>side<span class="brand-light">a</span></span></a>
+        <span class="welcome-header-note">YOUR PERSONAL MUSIC SHELF</span>
+      </header>
+      <section class="welcome-content" aria-labelledby="welcome-title">
+        <div class="welcome-copy">
+          <span class="welcome-kicker"><i></i> A BETTER WAY TO LISTEN</span>
+          <h1 id="welcome-title">Make every album <em>part of your story.</em></h1>
+          <p class="welcome-description">Build a shelf of the records you love, rate songs as you listen, and see how your taste takes shape.</p>
+          <div class="welcome-actions">
+            <button class="welcome-primary" id="welcome-signup" type="button">Create an account</button>
+            <button class="welcome-secondary" id="welcome-signin" type="button">Sign in</button>
+          </div>
+          <button class="welcome-guest" id="welcome-guest" type="button">Try it out as a guest <span aria-hidden="true">→</span></button>
+          <p class="welcome-guest-note">No account needed. Your ratings stay in this browser.</p>
+        </div>
+        <div class="welcome-art" aria-hidden="true">
+          <div class="welcome-vinyl"><div class="welcome-vinyl-label"><span>SIDE</span><b>A</b></div></div>
+          <div class="welcome-record-card welcome-record-card-back"><span class="welcome-record-cover welcome-cover-amber">♫</span><span><b>Late night listens</b><small>12 records · 8 rated</small></span></div>
+          <div class="welcome-record-card welcome-record-card-front"><span class="welcome-record-cover welcome-cover-green">◒</span><span><b>Your next favorite</b><small>Find it. Rate it. Keep it.</small></span></div>
+        </div>
+      </section>
+      <footer class="welcome-footer"><span>YOUR MUSIC, YOUR RATINGS, YOUR SIDE A</span><span>Start with a shelf of your own.</span></footer>
+    </div>
+  </main>
+  <div class="app-shell" id="app-shell" hidden>
     <aside class="sidebar">
       <a class="brand" href="#" aria-label="Side A home">
         <span class="brand-mark">a</span><span>side<span class="brand-light">a</span></span>

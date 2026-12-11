@@ -2410,7 +2410,15 @@ function updateRecentlyRatedScroll() {
   const track = $('#recently-rated-track');
   const group = track.firstElementChild;
   if (!group) return;
-  const distance = Math.max(0, group.scrollWidth - viewport.clientWidth);
+  const distance = group.scrollWidth;
+  if (!distance) return;
+  const requiredGroups = Math.max(2, Math.ceil(viewport.clientWidth / distance) + 1);
+  while (track.children.length < requiredGroups) {
+    const duplicate = group.cloneNode(true);
+    duplicate.setAttribute('aria-hidden', 'true');
+    duplicate.inert = true;
+    track.append(duplicate);
+  }
   track.style.setProperty('--recent-scroll-distance', `${-distance}px`);
   track.style.animationDuration = `${Math.max(36, distance / 9)}s`;
 }

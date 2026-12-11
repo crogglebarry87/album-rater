@@ -732,9 +732,10 @@ html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#2
 .recently-rated-heading p{margin:5px 0 0;color:var(--muted);font-size:0.625rem}
 .recently-rated-username{flex:none;color:var(--green);font:0.625rem var(--mono)}
 .recently-rated-viewport{min-width:0;overflow:hidden}
-.recently-rated-track{display:flex;width:max-content;animation:recent-releases-scroll 64s ease-in-out alternate infinite}
+.recently-rated-track{display:flex;width:max-content;animation:recent-releases-scroll 64s linear infinite}
 .recently-rated-viewport:hover .recently-rated-track,.recently-rated-viewport:focus-within .recently-rated-track{animation-play-state:paused}
 .recently-rated-group{display:flex;flex:none;gap:12px;padding-right:14px}
+.recently-rated-group[aria-hidden="true"]{pointer-events:none}
 .recent-release-card{display:flex;flex:0 0 286px;min-width:0;align-items:center;gap:12px;padding:9px;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--ink);text-align:left;cursor:pointer}
 .recent-release-card:hover,.recent-release-card:focus-visible{border-color:var(--green);outline:0;box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 20%,transparent)}
 .recent-release-card>img,.recent-release-fallback{width:74px;height:74px;flex:none;object-fit:cover;border-radius:3px;background:var(--surface-art,#e5e2d8)}
@@ -760,8 +761,9 @@ html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#2
 #recently-rated-detail-users{max-width:75%;line-height:1.45;letter-spacing:normal}
 @keyframes recent-releases-scroll{to{transform:translateX(var(--recent-scroll-distance,0px))}}
 html[data-reduce-motion="true"] .recently-rated-track{animation:none}
+html[data-reduce-motion="true"] .recently-rated-group[aria-hidden="true"]{display:none}
 html[data-reduce-motion="true"] .recently-rated-viewport{overflow-x:auto}
-@media(prefers-reduced-motion:reduce){.recently-rated-viewport{overflow-x:auto}.recently-rated-track{animation:none}}
+@media(prefers-reduced-motion:reduce){.recently-rated-viewport{overflow-x:auto}.recently-rated-track{animation:none}.recently-rated-group[aria-hidden="true"]{display:none}}
 @media(max-width:720px){.recently-rated-section{margin-top:22px;padding-top:18px}.recent-release-card{flex-basis:264px}.recently-rated-track{animation-duration:56s}}
 
 /* Discord-inspired neutral surfaces for Side A's Light, Medium (Ash), Dark, and Black (Onyx) themes. */

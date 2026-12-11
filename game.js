@@ -144,7 +144,7 @@ let supabaseClient = null;
 let currentUser = null;
 let guestModeSelected = false;
 let sharedReleaseStarted = false;
-const PENDING_CONFIRMATION_KEY = 'side-a-pending-confirmation-email';
+const PENDING_CONFIRMATION_KEY = 'side-a-unverified-signup-email-v1';
 let currentProfileUsername = '';
 let accountShelfRequestId = 0;
 let passwordRecoveryMode = false;
@@ -711,7 +711,6 @@ async function submitAuth(event) {
   submit.disabled = true;
   submit.textContent = authMode === 'signup' ? 'Creating…' : 'Signing in…';
   authMessage('');
-  let guestEmailAfterUnconfirmedLogin = '';
   try {
     if (authMode === 'signup') {
       const {data, error} = await supabaseClient.functions.invoke('username-auth', {body: {action: 'create-account', email: identifier, password, username, playbackProvider: signupPlaybackProvider}});
@@ -726,7 +725,7 @@ async function submitAuth(event) {
       if (data?.error) throw new Error(data.error);
       try { localStorage.setItem(PENDING_CONFIRMATION_KEY, identifier); } catch {}
       updateAuthUI();
-      authMessage('Your account is created but unconfirmed. You can use Side A as a guest now; your shelf stays in this browser until you confirm and sign in. Use “Send confirmation” in the header whenever you’re ready.', 'success');
+      authMessage('Your account is created but unconfirmed. You can use Side A as a guest now; your shelf stays in this browser until you confirm and sign in. Use “Confirm email” in the header whenever you’re ready.', 'success');
     } else {
       if (!identifier.includes('@')) {
         const {data, error} = await supabaseClient.functions.invoke('username-auth', {body: {action: 'sign-in', username: identifier, password}});
@@ -738,8 +737,10 @@ async function submitAuth(event) {
           if (details?.error !== 'email_not_confirmed') throw new Error(details?.error || error.message || 'Invalid username or password.');
         }
         if (details?.error === 'email_not_confirmed') {
-          guestEmailAfterUnconfirmedLogin = String(details.email || '').trim();
-          if (!guestEmailAfterUnconfirmedLogin) throw new Error('This account needs email confirmation. Sign in with your email address to request a confirmation message.');
+          const unconfirmedEmail = String(details.email || '').trim();
+          if (unconfirmedEmail) $('#auth-email').value = unconfirmedEmail;
+          authMessage('This account needs email confirmation. Use the Resend confirmation email option below.', 'error');
+          return;
         } else {
           if (!details?.session) throw new Error(details?.error || 'Invalid username or password.');
           const {error: sessionError} = await supabaseClient.auth.setSession(details.session);
@@ -749,15 +750,12 @@ async function submitAuth(event) {
         const {error} = await supabaseClient.auth.signInWithPassword({email: identifier, password});
         if (error) {
           if (/email_not_confirmed|email not confirmed/i.test(`${error.code || ''} ${error.message || ''}`)) {
-            guestEmailAfterUnconfirmedLogin = identifier;
+            authMessage('This account needs email confirmation. Use the Resend confirmation email option below.', 'error');
+            return;
           } else {
             throw error;
           }
         }
-      }
-      if (guestEmailAfterUnconfirmedLogin) {
-        try { localStorage.setItem(PENDING_CONFIRMATION_KEY, guestEmailAfterUnconfirmedLogin); } catch {}
-        updateAuthUI();
       }
       $('#auth-dialog').close();
     }

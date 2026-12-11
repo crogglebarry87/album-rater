@@ -2,57 +2,33 @@ const STORAGE_KEY = 'side-a-records-v1';
 const ARTIST_STORAGE_KEY = 'side-a-artists-v1';
 const SHELF_ROWS_KEY = 'side-a-shelf-rows-v1';
 const THEME_KEY = 'side-a-theme-v1';
-const ACCENT_KEY = 'side-a-accent-v1';
-const STATIC_ACCENT_KEY = 'side-a-static-accent-v1';
-const DYNAMIC_THEME_KEY = 'side-a-dynamic-theme-v1';
-const LAST_ARTWORK_KEY = 'side-a-last-hovered-artwork-v1';
-const RELEASE_THEME_KEY = 'side-a-release-theme-v1';
 const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
-const COLOR_INTENSITY_KEY = 'side-a-color-intensity-v1';
+const HIGH_CONTRAST_KEY = 'side-a-high-contrast-v1';
+const ACCENT_COLOR_KEY = 'side-a-accent-color-v1';
+const DEFAULT_ACCENT_COLOR = '#71856a';
 const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
-const EXTRA_ACCENT_THEMES = [
-  {id: 'sakura', name: 'Sakura'},
-  {id: 'lavender', name: 'Lavender'},
-  {id: 'teal', name: 'Teal'},
-  {id: 'slate', name: 'Slate'}
-];
-const ACCENT_THEMES = ['forest', 'ocean', 'berry', 'amber', 'black', ...EXTRA_ACCENT_THEMES.map(theme => theme.id)];
-const artworkColorCache = new Map();
-let dynamicThemeEnabled = false;
-let releaseThemeEnabled = false;
-let selectedReleaseThemeId = loadReleaseThemeId();
-let dynamicThemeBase = null;
-let lastHoveredArtworkUrl = loadLastArtworkUrl();
-let dynamicThemeRequestId = 0;
-let colorIntensity = loadColorIntensity();
-function loadLastArtworkUrl() {
-  try { return localStorage.getItem(LAST_ARTWORK_KEY); }
-  catch { return null; }
-}
-function loadReleaseThemeId() {
-  try { return localStorage.getItem(RELEASE_THEME_KEY) || ''; }
-  catch { return ''; }
-}
+let highContrastEnabled = loadHighContrast();
+let accentColor = loadAccentColor();
 function loadArtistRatingMode() {
   try { return localStorage.getItem(ARTIST_RATING_KEY) === 'releases' ? 'releases' : 'songs'; }
   catch { return 'songs'; }
 }
-function loadColorIntensity() {
+function loadHighContrast() {
   try {
-    const storedValue = localStorage.getItem(COLOR_INTENSITY_KEY);
-    if (storedValue === null) return 100;
-    const value = Number(storedValue);
-    return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 100;
-  } catch { return 100; }
+    const legacyBlackTheme = localStorage.getItem(THEME_KEY) === 'black';
+    if (legacyBlackTheme) {
+      localStorage.setItem(THEME_KEY, 'dark');
+      localStorage.setItem(HIGH_CONTRAST_KEY, 'true');
+    }
+    return localStorage.getItem(HIGH_CONTRAST_KEY) === 'true';
+  } catch { return false; }
 }
-function loadColorTheme() {
+function loadAccentColor() {
   try {
-    if (localStorage.getItem(THEME_KEY) === 'black') return 'black';
-    const storedTheme = localStorage.getItem(ACCENT_KEY);
-    if (storedTheme === 'dynamic' || localStorage.getItem(DYNAMIC_THEME_KEY) === 'true') return 'dynamic';
-    return ACCENT_THEMES.includes(storedTheme) || storedTheme === 'release' ? storedTheme : 'forest';
-  } catch { return 'forest'; }
+    const saved = localStorage.getItem(ACCENT_COLOR_KEY);
+    return /^#[\da-f]{6}$/i.test(saved || '') ? saved.toLowerCase() : DEFAULT_ACCENT_COLOR;
+  } catch { return DEFAULT_ACCENT_COLOR; }
 }
 const DELETE_ACCOUNT_CONFIRMATION = 'i want to delete my account';
 const COLLECTION_TABLE = 'side_a_collections';
@@ -990,235 +966,55 @@ async function deleteAccount() {
 
 function applyTheme(theme, persist = true) {
   const normalized = theme === 'light' ? 'light' : 'dark';
+  if (persist && highContrastEnabled) applyHighContrast(false, true);
   const root = document.documentElement;
-  if (persist && root.dataset.accent === 'black') {
-    root.dataset.accent = 'forest';
-    root.dataset.background = '';
-    document.querySelectorAll('[data-accent-choice]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.accentChoice === 'forest')));
-    try { localStorage.setItem(ACCENT_KEY, 'forest'); localStorage.setItem(STATIC_ACCENT_KEY, 'forest'); } catch {}
-  }
-  root.dataset.theme = normalized;
+  root.dataset.theme = highContrastEnabled ? 'dark' : normalized;
   document.querySelectorAll('[data-theme-mode]').forEach(button => {
-    button.setAttribute('aria-pressed', String(button.dataset.themeMode === normalized));
+    button.setAttribute('aria-pressed', String(button.dataset.themeMode === root.dataset.theme));
   });
-  $('meta[name="theme-color"]').content = normalized === 'dark' ? '#141713' : '#f5f2eb';
-  applyColorIntensity(colorIntensity, false);
   if (persist) {
     try { localStorage.setItem(THEME_KEY, normalized); } catch { /* The page still changes theme if storage is unavailable. */ }
   }
-  refreshDynamicTheme();
-}
-
-function applyAccentTheme(theme, persist = true) {
-  renderExtraAccentThemes();
-  const normalized = ACCENT_THEMES.includes(theme) || ['dynamic', 'release'].includes(theme) ? theme : 'forest';
-  if (normalized === 'black') {
-    document.documentElement.dataset.theme = 'dark';
-    document.documentElement.dataset.background = 'black';
-    document.querySelectorAll('[data-theme-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.themeMode === 'dark')));
-  } else {
-    document.documentElement.dataset.background = '';
-  }
-  dynamicThemeEnabled = normalized === 'dynamic';
-  releaseThemeEnabled = normalized === 'release';
-  if (!dynamicThemeEnabled && !releaseThemeEnabled) document.documentElement.dataset.accent = normalized;
-  applyColorIntensity(colorIntensity, false);
-  document.querySelectorAll('[data-accent-choice]').forEach(button => {
-    button.setAttribute('aria-pressed', String(button.dataset.accentChoice === normalized));
-  });
-  if (persist) {
-    try {
-      if (normalized !== 'black' && localStorage.getItem(THEME_KEY) === 'black') localStorage.setItem(THEME_KEY, 'dark');
-      if (normalized === 'black') localStorage.setItem(THEME_KEY, 'dark');
-      localStorage.setItem(ACCENT_KEY, normalized);
-      if (dynamicThemeEnabled || releaseThemeEnabled) {
-        const currentAccent = document.documentElement.dataset.accent;
-        localStorage.setItem(STATIC_ACCENT_KEY, ACCENT_THEMES.includes(currentAccent) ? currentAccent : 'forest');
-      } else {
-        localStorage.setItem(STATIC_ACCENT_KEY, normalized);
-      }
-      localStorage.removeItem(DYNAMIC_THEME_KEY);
-    } catch { /* The page still changes theme if storage is unavailable. */ }
-  }
-  renderReleaseThemePicker();
-  refreshDynamicTheme();
-}
-
-function renderExtraAccentThemes() {
-  const options = $('.color-theme-options');
-  if (!options) return;
-  const dynamicButton = options.querySelector('[data-accent-choice="dynamic"]');
-  for (const theme of EXTRA_ACCENT_THEMES) {
-    if (options.querySelector(`[data-accent-choice="${theme.id}"]`)) continue;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'color-theme-option';
-    button.dataset.accentChoice = theme.id;
-    button.setAttribute('aria-pressed', 'false');
-    const swatch = document.createElement('span');
-    swatch.className = `theme-swatch ${theme.id}-swatch`;
-    swatch.setAttribute('aria-hidden', 'true');
-    const label = document.createElement('span');
-    label.textContent = theme.name;
-    button.append(swatch, label);
-    if (dynamicButton) options.insertBefore(button, dynamicButton);
-    else options.append(button);
-  }
-}
-
-function renderReleaseThemePicker() {
-  const picker = $('#release-theme-picker');
-  const select = $('#release-theme-select');
-  if (!picker || !select) return;
-  const available = records.filter(record => record.artwork);
-  if (!available.some(record => String(record.id) === selectedReleaseThemeId)) {
-    selectedReleaseThemeId = String(available[0]?.id || '');
-    try {
-      if (selectedReleaseThemeId) localStorage.setItem(RELEASE_THEME_KEY, selectedReleaseThemeId);
-      else localStorage.removeItem(RELEASE_THEME_KEY);
-    } catch { /* Keep the selection available for this page view. */ }
-  }
-  select.innerHTML = available.length
-    ? available.map(record => `<option value="${escapeAttr(record.id)}">${escapeHTML(record.artist)} — ${escapeHTML(record.title)}</option>`).join('')
-    : '<option value="">No saved releases yet</option>';
-  select.value = selectedReleaseThemeId;
-  select.disabled = !available.length;
-  syncSearchSelect(select);
-  picker.hidden = !releaseThemeEnabled;
-  const selected = available.find(record => String(record.id) === selectedReleaseThemeId);
-  const swatchImage = $('#release-theme-swatch');
-  if (swatchImage) {
-    if (selected?.artwork) { swatchImage.src = artwork(selected.artwork, 100); swatchImage.hidden = false; }
-    else { swatchImage.removeAttribute('src'); swatchImage.hidden = true; }
-  }
-}
-
-function parseCssRgb(value) {
-  const hex = value.match(/^#([\da-f]{6})$/i);
-  if (hex) return [0, 2, 4].map(index => parseInt(hex[1].slice(index, index + 2), 16));
-  const rgb = value.match(/rgba?\(\s*(\d+)\D+(\d+)\D+(\d+)/i);
-  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
-}
-
-function applyColorIntensity(value = colorIntensity, persist = true) {
-  colorIntensity = Math.max(0, Math.min(100, Number(value) || 0));
-  const root = document.documentElement;
-  const properties = ['--green', '--green-dark', '--orange', '--paper', '--white', '--surface-sidebar', '--surface-raised', '--surface-input', '--surface-hover', '--surface-art'];
-  clearReleaseBackground();
-  properties.forEach(property => root.style.removeProperty(property));
-  const styles = getComputedStyle(root);
-  for (const property of properties) {
-    const color = parseCssRgb(styles.getPropertyValue(property).trim());
-    if (!color) continue;
-    const gray = Math.round(color[0] * 0.2126 + color[1] * 0.7152 + color[2] * 0.0722);
-    const intensity = colorIntensity / 100;
-    root.style.setProperty(property, `rgb(${color.map(channel => Math.round(gray + (channel - gray) * intensity)).join(' ')})`);
-  }
-  const slider = $('#color-intensity');
-  const output = $('#color-intensity-value');
-  if (slider) slider.value = String(colorIntensity);
-  if (output) output.textContent = `${Math.round(colorIntensity)}%`;
+  applyAccentColor(accentColor, false);
   $('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--paper').trim();
-  if (persist) {
-    try { localStorage.setItem(COLOR_INTENSITY_KEY, String(colorIntensity)); } catch { /* Keep the value for this page view. */ }
-    refreshDynamicTheme();
-  }
 }
 
-function blendRgb(base, tint, amount) {
-  const a = parseCssRgb(base);
-  const b = parseCssRgb(tint);
-  if (!a || !b) return base;
-  return `rgb(${a.map((value, index) => Math.round(value * (1 - amount) + b[index] * amount)).join(' ')})`;
-}
-
-function blendArtworkColor(base, tint, amount) {
-  const tintRgb = parseCssRgb(tint);
-  const intensity = colorIntensity / 100;
-  const neutralizedTint = tintRgb
-    ? `rgb(${tintRgb.map(channel => {
-      const gray = Math.round(tintRgb[0] * 0.2126 + tintRgb[1] * 0.7152 + tintRgb[2] * 0.0722);
-      return Math.round(gray + (channel - gray) * intensity);
-    }).join(' ')})`
-    : tint;
-  const blended = parseCssRgb(blendRgb(base, neutralizedTint, amount));
-  if (!blended) return base;
-  const isDark = document.documentElement.dataset.theme === 'dark';
-  const bounded = blended.map(channel => isDark ? Math.min(channel, 76) : Math.max(channel, 190));
-  return `rgb(${bounded.join(' ')})`;
-}
-
-function getArtworkColor(url) {
-  if (!url) return Promise.resolve(null);
-  if (artworkColorCache.has(url)) return artworkColorCache.get(url);
-  const result = new Promise(resolve => {
-    const image = new Image();
-    image.crossOrigin = 'anonymous';
-    image.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 16;
-        const context = canvas.getContext('2d', {willReadFrequently: true});
-        context.drawImage(image, 0, 0, 16, 16);
-        const pixels = context.getImageData(0, 0, 16, 16).data;
-        const sums = [0, 0, 0];
-        let count = 0;
-        for (let i = 0; i < pixels.length; i += 4) {
-          if (pixels[i + 3] < 180) continue;
-          sums[0] += pixels[i]; sums[1] += pixels[i + 1]; sums[2] += pixels[i + 2]; count++;
-        }
-        resolve(count ? `rgb(${sums.map(value => Math.round(value / count)).join(' ')})` : null);
-      } catch { resolve(null); }
-    };
-    image.onerror = () => resolve(null);
-    image.src = url;
+function applyHighContrast(enabled, persist = true) {
+  highContrastEnabled = Boolean(enabled);
+  const root = document.documentElement;
+  root.dataset.highContrast = highContrastEnabled ? 'true' : '';
+  const savedMode = (() => { try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } })();
+  root.dataset.theme = highContrastEnabled ? 'dark' : savedMode;
+  document.querySelectorAll('[data-theme-mode]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.themeMode === root.dataset.theme));
   });
-  artworkColorCache.set(url, result);
-  return result;
-}
-
-function clearReleaseBackground() {
-  dynamicThemeRequestId++;
-  dynamicThemeBase = null;
-  ['--paper', '--white', '--surface-sidebar', '--surface-raised', '--surface-input', '--surface-hover', '--surface-art'].forEach(property => document.documentElement.style.removeProperty(property));
-  const paper = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
-  $('meta[name="theme-color"]').content = paper;
-}
-
-function selectedReleaseThemeArtworkUrl() {
-  const record = records.find(item => String(item.id) === selectedReleaseThemeId);
-  return record?.artwork ? artwork(record.artwork, 600) : '';
-}
-
-async function applyReleaseBackground(release) {
-  if ((!dynamicThemeEnabled && !releaseThemeEnabled) || !release) return;
-  const requestId = ++dynamicThemeRequestId;
-  const artworkUrl = typeof release === 'string' ? release : release.querySelector('img')?.currentSrc || release.querySelector('img')?.src;
-  if (!artworkUrl) return;
-  if (!dynamicThemeBase) {
-    const styles = getComputedStyle(document.documentElement);
-    dynamicThemeBase = Object.fromEntries(['--paper', '--surface-sidebar', '--surface-raised', '--surface-input', '--surface-hover']
-      .map(property => [property, styles.getPropertyValue(property).trim() || styles.getPropertyValue('--paper').trim()]));
+  $('#high-contrast-toggle').checked = highContrastEnabled;
+  if (persist) {
+    try {
+      localStorage.setItem(HIGH_CONTRAST_KEY, String(highContrastEnabled));
+      if (localStorage.getItem(THEME_KEY) === 'black') localStorage.setItem(THEME_KEY, 'dark');
+    } catch { /* The setting still applies for this page view. */ }
   }
-  const color = await getArtworkColor(artworkUrl);
-  const isActiveArtwork = dynamicThemeEnabled ? lastHoveredArtworkUrl === artworkUrl : releaseThemeEnabled && selectedReleaseThemeArtworkUrl() === artworkUrl;
-  if (!color || (!dynamicThemeEnabled && !releaseThemeEnabled) || requestId !== dynamicThemeRequestId || !isActiveArtwork) return;
-  const weights = document.documentElement.dataset.background === 'black'
-    ? {'--surface-sidebar': 0.42, '--surface-raised': 0.38, '--surface-input': 0.32, '--surface-hover': 0.44}
-    : {'--paper': 0.5, '--surface-sidebar': 0.42, '--surface-raised': 0.38, '--surface-input': 0.32, '--surface-hover': 0.44};
-  for (const [property, amount] of Object.entries(weights)) {
-    document.documentElement.style.setProperty(property, blendArtworkColor(dynamicThemeBase[property], color, amount));
+  applyAccentColor(accentColor, false);
+  $('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--paper').trim();
+}
+
+function darkenAccentColor(hex, factor = 0.68) {
+  const channels = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16));
+  return `#${channels.map(channel => Math.round(channel * factor).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function applyAccentColor(value = accentColor, persist = true) {
+  accentColor = /^#[\da-f]{6}$/i.test(value || '') ? value.toLowerCase() : DEFAULT_ACCENT_COLOR;
+  const root = document.documentElement;
+  root.style.setProperty('--green', accentColor);
+  root.style.setProperty('--green-dark', darkenAccentColor(accentColor));
+  $('#accent-color-picker').value = accentColor;
+  $('#accent-color-value').textContent = accentColor.toUpperCase();
+  if (persist) {
+    try { localStorage.setItem(ACCENT_COLOR_KEY, accentColor); } catch { /* The accent still applies for this page view. */ }
   }
-  $('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
 }
-
-function refreshDynamicTheme() {
-  clearReleaseBackground();
-  applyColorIntensity(colorIntensity, false);
-  if (dynamicThemeEnabled && lastHoveredArtworkUrl) applyReleaseBackground(lastHoveredArtworkUrl);
-  else if (releaseThemeEnabled && selectedReleaseThemeArtworkUrl()) applyReleaseBackground(selectedReleaseThemeArtworkUrl());
-}
-
 function applyArtistRatingMode(mode, persist = true) {
   artistRatingMode = mode === 'releases' ? 'releases' : 'songs';
   document.querySelectorAll('[data-artist-rating-mode]').forEach(button => {
@@ -2634,9 +2430,6 @@ function recordMarkup(record, shelfItemId = record.id) {
 }
 
 function renderLibrary() {
-  const previousReleaseThemeId = selectedReleaseThemeId;
-  renderReleaseThemePicker();
-  if (releaseThemeEnabled && previousReleaseThemeId !== selectedReleaseThemeId) refreshDynamicTheme();
   $('#all-count').textContent = records.length;
   const names = {all: 'All records', rated: 'Rated', unrated: 'In progress'};
   $('#view-name').textContent = activePage === 'shelf' ? (activeFilter === 'all' ? 'Record shelf' : names[activeFilter]) : activePage === 'artist' ? $('#artist-page-name').textContent : activePage === 'stats' ? 'Stats' : activePage === 'matchup' ? 'Compare songs' : 'Find music';
@@ -3665,29 +3458,12 @@ $('#settings-panel').addEventListener('click', event => {
   }
   const modeButton = event.target.closest('[data-theme-mode]');
   if (modeButton) applyTheme(modeButton.dataset.themeMode);
-  const accentButton = event.target.closest('[data-accent-choice]');
-  if (accentButton) applyAccentTheme(accentButton.dataset.accentChoice);
   const artistRatingButton = event.target.closest('[data-artist-rating-mode]');
   if (artistRatingButton) applyArtistRatingMode(artistRatingButton.dataset.artistRatingMode);
 });
-$('#color-intensity').addEventListener('input', event => applyColorIntensity(event.target.value));
-$('#release-theme-select').addEventListener('change', event => {
-  selectedReleaseThemeId = event.target.value;
-  try {
-    if (selectedReleaseThemeId) localStorage.setItem(RELEASE_THEME_KEY, selectedReleaseThemeId);
-    else localStorage.removeItem(RELEASE_THEME_KEY);
-  } catch { /* Keep the selected cover for this page view. */ }
-  renderReleaseThemePicker();
-  if (releaseThemeEnabled) refreshDynamicTheme();
-});
-document.addEventListener('pointerover', event => {
-  const release = event.target.closest('.album-card, .search-result, .search-suggestion');
-  const artworkUrl = release?.querySelector('img')?.currentSrc || release?.querySelector('img')?.src;
-  if (!artworkUrl || artworkUrl === lastHoveredArtworkUrl) return;
-  lastHoveredArtworkUrl = artworkUrl;
-  try { localStorage.setItem(LAST_ARTWORK_KEY, artworkUrl); } catch { /* Dynamic theme still works for this page view. */ }
-  if (dynamicThemeEnabled) applyReleaseBackground(artworkUrl);
-});
+$('#high-contrast-toggle').addEventListener('change', event => applyHighContrast(event.target.checked));
+$('#accent-color-picker').addEventListener('input', event => applyAccentColor(event.target.value));
+$('#accent-color-reset').addEventListener('click', () => applyAccentColor(DEFAULT_ACCENT_COLOR));
 document.addEventListener('pointerdown', event => {
   if ($('#settings-panel').open && !$('.settings-wrap').contains(event.target)) setSettingsOpen(false);
 });
@@ -3718,8 +3494,9 @@ $('#new-song-matchup').addEventListener('click', chooseSongMatchup);
 
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
 $('#settings-account-slot').append($('#auth-signed-in'));
-applyTheme(document.documentElement.dataset.background === 'black' ? 'black' : document.documentElement.dataset.theme || 'dark', false);
-applyAccentTheme(loadColorTheme(), false);
+applyTheme(document.documentElement.dataset.theme || 'dark', false);
+applyHighContrast(highContrastEnabled, false);
+applyAccentColor(accentColor, false);
 applyArtistRatingMode(artistRatingMode, false);
 if (syncAllSongRatings()) try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}
 renderLibrary();

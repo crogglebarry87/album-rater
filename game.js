@@ -964,12 +964,13 @@ async function deleteAccount() {
 }
 
 function applyTheme(theme, persist = true) {
-  const normalized = theme === 'light' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = normalized;
+  const normalized = ['light', 'dark', 'black'].includes(theme) ? theme : 'dark';
+  document.documentElement.dataset.theme = normalized === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.background = normalized === 'black' ? 'black' : '';
   document.querySelectorAll('[data-theme-mode]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.themeMode === normalized));
   });
-  $('meta[name="theme-color"]').content = normalized === 'dark' ? '#141713' : '#f5f2eb';
+  $('meta[name="theme-color"]').content = normalized === 'light' ? '#f5f2eb' : normalized === 'black' ? '#000000' : '#141713';
   applyColorIntensity(colorIntensity, false);
   if (persist) {
     try { localStorage.setItem(THEME_KEY, normalized); } catch { /* The page still changes theme if storage is unavailable. */ }
@@ -1162,7 +1163,9 @@ async function applyReleaseBackground(release) {
   const color = await getArtworkColor(artworkUrl);
   const isActiveArtwork = dynamicThemeEnabled ? lastHoveredArtworkUrl === artworkUrl : releaseThemeEnabled && selectedReleaseThemeArtworkUrl() === artworkUrl;
   if (!color || (!dynamicThemeEnabled && !releaseThemeEnabled) || requestId !== dynamicThemeRequestId || !isActiveArtwork) return;
-  const weights = {'--paper': 0.5, '--surface-sidebar': 0.42, '--surface-raised': 0.38, '--surface-input': 0.32, '--surface-hover': 0.44};
+  const weights = document.documentElement.dataset.background === 'black'
+    ? {'--surface-sidebar': 0.42, '--surface-raised': 0.38, '--surface-input': 0.32, '--surface-hover': 0.44}
+    : {'--paper': 0.5, '--surface-sidebar': 0.42, '--surface-raised': 0.38, '--surface-input': 0.32, '--surface-hover': 0.44};
   for (const [property, amount] of Object.entries(weights)) {
     document.documentElement.style.setProperty(property, blendArtworkColor(dynamicThemeBase[property], color, amount));
   }
@@ -3640,7 +3643,7 @@ $('#song-matchup').addEventListener('click', event => {
 $('#new-song-matchup').addEventListener('click', chooseSongMatchup);
 
 $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', year: 'numeric'}).format(new Date()).toUpperCase();
-applyTheme(document.documentElement.dataset.theme || 'dark', false);
+applyTheme(document.documentElement.dataset.background === 'black' ? 'black' : document.documentElement.dataset.theme || 'dark', false);
 applyAccentTheme(loadColorTheme(), false);
 applyArtistRatingMode(artistRatingMode, false);
 if (syncAllSongRatings()) try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}

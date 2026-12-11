@@ -368,6 +368,7 @@ html[data-accent="teal"][data-theme="light"]{--paper:#eff5f2;--white:#f9fcfa;--l
 html[data-accent="teal"][data-theme="dark"]{--paper:#121a18;--white:#1b2522;--line:#30413c;--surface-sidebar:#17211e;--surface-raised:#1d2925;--surface-input:#1a2622;--surface-hover:#263a34;--surface-art:#202e29}
 html[data-accent="slate"][data-theme="light"]{--paper:#f0f3f7;--white:#fafbfd;--line:#d9e0e8;--surface-sidebar:#e8edf3;--surface-raised:#ebf0f5;--surface-input:#fafbfd;--surface-hover:#dfe7f0;--surface-art:#e3eaf1}
 html[data-accent="slate"][data-theme="dark"]{--paper:#14191f;--white:#1e252d;--line:#343f4b;--surface-sidebar:#1a2028;--surface-raised:#202832;--surface-input:#1c242c;--surface-hover:#2a3542;--surface-art:#242e38}
+html[data-background="black"]{--paper:#000;--white:#101010;--line:#292929;--surface-sidebar:#050505;--surface-raised:#0d0d0d;--surface-input:#101010;--surface-hover:#1a1a1a;--surface-art:#111}
 html[data-accent] .sidebar{background:var(--surface-sidebar);border-color:var(--line)}
 html[data-accent] .search-form,html[data-accent] .topbar-search-form{background:var(--surface-input)}
 html[data-accent] .search-result,html[data-accent] .artist-result,html[data-accent] .saved-artist-card{background:var(--surface-raised);border-color:var(--line)}

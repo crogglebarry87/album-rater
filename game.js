@@ -157,7 +157,7 @@ async function showBuildCommit() {
     if (!response.ok) throw new Error('Build metadata unavailable');
     const commit = String((await response.json()).commit || '');
     if (!/^[\da-f]{7,40}$/i.test(commit)) throw new Error('Invalid build metadata');
-    link.textContent = commit.slice(0, 7);
+    link.textContent = commit.slice(0, 8);
     link.href = `https://github.com/crogglebarry87/album-rater/commit/${commit}`;
     link.title = `View commit ${commit}`;
   } catch {
@@ -168,7 +168,7 @@ async function showBuildCommit() {
       const latestCommit = String((await response.json()).sha || '');
       if (/^[\da-f]{7,40}$/i.test(latestCommit)) commit = latestCommit;
     } catch {}
-    link.textContent = commit.slice(0, 7);
+    link.textContent = commit.slice(0, 8);
     link.href = `https://github.com/crogglebarry87/album-rater/commit/${commit}`;
     link.title = `View commit ${commit}`;
   }

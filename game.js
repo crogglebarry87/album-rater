@@ -4,12 +4,21 @@ const SHELF_ROWS_KEY = 'side-a-shelf-rows-v1';
 const THEME_KEY = 'side-a-theme-v1';
 const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
 const ACCENT_COLOR_KEY = 'side-a-accent-color-v1';
+const RECENT_ACCENT_COLORS_KEY = 'side-a-recent-accent-colors-v1';
 const DEFAULT_ACCENT_COLOR = '#71856a';
 const BORDER_THICKNESS_KEY = 'side-a-border-thickness-v1';
+const FONT_SIZE_KEY = 'side-a-font-size-v1';
+const REDUCE_MOTION_KEY = 'side-a-reduce-motion-v1';
+const COMPACT_SHELF_KEY = 'side-a-compact-shelf-v1';
 const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
 let accentColor = loadAccentColor();
+let recentAccentColors = loadRecentAccentColors();
+let recentAccentSaveTimer = 0;
 let borderThickness = loadBorderThickness();
+let fontSizePercent = loadFontSizePercent();
+let reduceMotion = loadBooleanSetting(REDUCE_MOTION_KEY, false);
+let compactShelf = loadBooleanSetting(COMPACT_SHELF_KEY, false);
 function loadArtistRatingMode() {
   try { return localStorage.getItem(ARTIST_RATING_KEY) === 'releases' ? 'releases' : 'songs'; }
   catch { return 'songs'; }
@@ -18,7 +27,7 @@ function loadTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY);
     if (saved === 'black' || localStorage.getItem('side-a-high-contrast-v1') === 'true') return 'black';
-    return saved === 'light' ? 'light' : 'dark';
+    return ['light', 'medium'].includes(saved) ? saved : 'dark';
   } catch { return 'dark'; }
 }
 function loadAccentColor() {
@@ -27,11 +36,29 @@ function loadAccentColor() {
     return /^#[\da-f]{6}$/i.test(saved || '') ? saved.toLowerCase() : DEFAULT_ACCENT_COLOR;
   } catch { return DEFAULT_ACCENT_COLOR; }
 }
+function loadRecentAccentColors() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RECENT_ACCENT_COLORS_KEY) || '[]');
+    return Array.isArray(saved) ? [...new Set(saved.filter(value => /^#[\da-f]{6}$/i.test(value)).map(value => value.toLowerCase()))].slice(0, 6) : [];
+  } catch { return []; }
+}
 function loadBorderThickness() {
   try {
     const saved = Number.parseInt(localStorage.getItem(BORDER_THICKNESS_KEY), 10);
     return Number.isInteger(saved) ? Math.min(4, Math.max(0, saved)) : 1;
   } catch { return 1; }
+}
+function loadFontSizePercent() {
+  try {
+    const saved = Number.parseInt(localStorage.getItem(FONT_SIZE_KEY), 10);
+    return Number.isInteger(saved) ? Math.min(125, Math.max(80, Math.round(saved / 5) * 5)) : 100;
+  } catch { return 100; }
+}
+function loadBooleanSetting(key, fallback) {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved == null ? fallback : saved === 'true';
+  } catch { return fallback; }
 }
 const DELETE_ACCOUNT_CONFIRMATION = 'i want to delete my account';
 const COLLECTION_TABLE = 'side_a_collections';
@@ -968,7 +995,7 @@ async function deleteAccount() {
 }
 
 function applyTheme(theme, persist = true) {
-  const normalized = ['light', 'dark', 'black'].includes(theme) ? theme : 'dark';
+  const normalized = ['light', 'medium', 'dark', 'black'].includes(theme) ? theme : 'dark';
   const root = document.documentElement;
   root.dataset.theme = normalized;
   document.querySelectorAll('[data-theme-mode]').forEach(button => {
@@ -1046,9 +1073,40 @@ function applyAccentColor(value = accentColor, persist = true) {
   document.querySelectorAll('[data-accent-swatch]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.accentSwatch.toLowerCase() === accentColor));
   });
+  document.querySelectorAll('[data-recent-accent-color]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.recentAccentColor === accentColor));
+  });
   if (persist) {
     try { localStorage.setItem(ACCENT_COLOR_KEY, accentColor); } catch { /* The accent still applies for this page view. */ }
+    rememberRecentAccentColor(accentColor);
   }
+}
+
+function renderRecentAccentColors() {
+  const row = $('#recent-accent-row');
+  const list = $('#recent-accent-swatches');
+  list.replaceChildren();
+  row.hidden = recentAccentColors.length === 0;
+  recentAccentColors.forEach(color => {
+    const swatch = document.createElement('button');
+    swatch.type = 'button';
+    swatch.className = 'recent-accent-swatch';
+    swatch.style.setProperty('--swatch-color', color);
+    swatch.dataset.recentAccentColor = color;
+    swatch.setAttribute('aria-label', `Recent accent color ${color.toUpperCase()}`);
+    swatch.setAttribute('aria-pressed', String(color === accentColor));
+    swatch.title = color.toUpperCase();
+    list.append(swatch);
+  });
+}
+
+function rememberRecentAccentColor(color) {
+  window.clearTimeout(recentAccentSaveTimer);
+  recentAccentSaveTimer = window.setTimeout(() => {
+    recentAccentColors = [color, ...recentAccentColors.filter(recent => recent !== color)].slice(0, 6);
+    try { localStorage.setItem(RECENT_ACCENT_COLORS_KEY, JSON.stringify(recentAccentColors)); } catch { /* Recent colors remain available for this page view. */ }
+    renderRecentAccentColors();
+  }, 450);
 }
 
 function applyBorderThickness(value = borderThickness, persist = true) {
@@ -1059,6 +1117,35 @@ function applyBorderThickness(value = borderThickness, persist = true) {
   $('#border-thickness-value').textContent = `${borderThickness} px`;
   if (persist) {
     try { localStorage.setItem(BORDER_THICKNESS_KEY, String(borderThickness)); } catch { /* Keep the setting for this page view. */ }
+  }
+}
+
+function applyFontSize(value = fontSizePercent, persist = true) {
+  const parsed = Number.parseInt(value, 10);
+  fontSizePercent = Number.isInteger(parsed) ? Math.min(125, Math.max(80, Math.round(parsed / 5) * 5)) : 100;
+  document.documentElement.style.fontSize = `${16 * fontSizePercent / 100}px`;
+  $('#font-size').value = String(fontSizePercent);
+  $('#font-size-value').textContent = `${fontSizePercent}%`;
+  if (persist) {
+    try { localStorage.setItem(FONT_SIZE_KEY, String(fontSizePercent)); } catch { /* Keep the setting for this page view. */ }
+  }
+}
+
+function applyReduceMotion(value = reduceMotion, persist = true) {
+  reduceMotion = Boolean(value);
+  document.documentElement.dataset.reduceMotion = String(reduceMotion);
+  $('#reduce-motion').checked = reduceMotion;
+  if (persist) {
+    try { localStorage.setItem(REDUCE_MOTION_KEY, String(reduceMotion)); } catch { /* Keep the setting for this page view. */ }
+  }
+}
+
+function applyCompactShelf(value = compactShelf, persist = true) {
+  compactShelf = Boolean(value);
+  document.documentElement.dataset.shelfDensity = compactShelf ? 'compact' : 'comfortable';
+  $('#compact-shelf').checked = compactShelf;
+  if (persist) {
+    try { localStorage.setItem(COMPACT_SHELF_KEY, String(compactShelf)); } catch { /* Keep the setting for this page view. */ }
   }
 }
 function applyArtistRatingMode(mode, persist = true) {
@@ -2040,6 +2127,27 @@ async function searchArtists(query) {
 }
 
 async function fetchPopularAlbumSeeds() {
+  const chartUrl = 'https://rss.applemarketingtools.com/api/v2/us/music/most-played/12/albums.json';
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    let response;
+    try {
+      response = await fetch(chartUrl, {signal: controller.signal});
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (!response.ok) throw new Error(`Apple's chart feed returned ${response.status}.`);
+    const payload = await response.json();
+    const results = payload.feed?.results || payload.results;
+    if (Array.isArray(results) && results.some(seed => {
+      const details = popularSeedDetails(seed);
+      return details.name && popularReleaseId(details);
+    })) return results;
+  } catch (error) {
+    console.warn('The current Apple chart feed was unavailable; trying the iTunes RSS feed.', error);
+  }
+
   const feed = await requestCatalog('https://itunes.apple.com/us/rss/topalbums/limit=12/json', true);
   return feed.feed?.results || [];
 }
@@ -2055,25 +2163,46 @@ function popularArtistId(seed) {
 }
 
 function popularReleaseId(seed) {
-  if (/^\d+$/.test(String(seed.id || ''))) return String(seed.id);
-  try { return new URL(seed.url || seed.id).pathname.match(/\/(\d+)\/?$/)?.[1] || ''; }
+  const id = seed.id?.attributes?.['im:id'] || seed.id;
+  if (/^\d+$/.test(String(id || ''))) return String(id);
+  try { return new URL(seed.url || id).pathname.match(/\/(\d+)\/?$/)?.[1] || ''; }
   catch { return ''; }
 }
 
+function popularSeedDetails(seed) {
+  const artist = seed.artistName || seed['im:artist']?.label || '';
+  const genre = seed.genres?.[0];
+  const artwork = seed.artworkUrl100 || seed.artworkUrl || appleArtwork(seed.artwork?.url, 100) || seed['im:image']?.at(-1)?.label || '';
+  return {
+    name: seed.name || seed.title || seed['im:name']?.label || '',
+    artistName: artist,
+    artistId: seed.artistId || seed['im:artist']?.attributes?.href || '',
+    artistUrl: seed.artistUrl || '',
+    id: seed.id?.attributes?.['im:id'] || seed.id || '',
+    url: seed.url || '',
+    artworkUrl100: artwork,
+    releaseDate: seed.releaseDate || seed['im:releaseDate']?.attributes?.label || '',
+    trackCount: seed.trackCount || 0,
+    genres: Array.isArray(seed.genres) ? seed.genres : (genre ? [genre] : [])
+  };
+}
+
 function popularArtistFromSeed(seed, provider = 'itunes') {
-  const artistId = popularArtistId(seed);
-  return artistId && seed.artistName ? {
-    artistId: catalogEntityId(provider, artistId), artistName: seed.artistName,
-    primaryGenreName: seed.genres?.[0]?.name || '', catalogProvider: provider
+  const details = popularSeedDetails(seed);
+  const artistId = popularArtistId(details);
+  const primaryGenre = details.genres[0];
+  return artistId && details.artistName ? {
+    artistId: catalogEntityId(provider, artistId), artistName: details.artistName,
+    primaryGenreName: typeof primaryGenre === 'string' ? primaryGenre : primaryGenre?.name || '', catalogProvider: provider
   } : null;
 }
 
 async function getPopularCatalogItems() {
-  const seeds = await fetchPopularAlbumSeeds();
+  const seeds = (await fetchPopularAlbumSeeds()).map(popularSeedDetails);
   const albums = seeds.map(seed => ({
-    collectionId: popularReleaseId(seed), catalogProvider: 'itunes', collectionName: seed.name || '', artistName: seed.artistName || '',
-    artistId: popularArtistId(seed) || null, artworkUrl100: seed.artworkUrl100 || '', releaseDate: seed.releaseDate || '',
-    trackCount: seed.trackCount || 0, collectionType: 'album'
+    collectionId: popularReleaseId(seed), catalogProvider: 'itunes', collectionName: seed.name, artistName: seed.artistName,
+    artistId: popularArtistId(seed) || null, artworkUrl100: seed.artworkUrl100, releaseDate: seed.releaseDate,
+    trackCount: seed.trackCount, collectionType: 'album'
   })).filter(album => album.collectionId && album.collectionName);
   const artists = seeds.map(seed => popularArtistFromSeed(seed, 'itunes')).filter(Boolean);
   return {albums, artists: artists.filter((artist, index) => artists.findIndex(item => item.artistId === artist.artistId) === index)};
@@ -2143,9 +2272,7 @@ function buildSuggestions(albums, artists, query) {
 }
 
 function orderSuggestions(suggestions) {
-  return [...suggestions].sort((a, b) => searchSort === 'popular'
-    ? a.catalogRank - b.catalogRank || (a.kind === b.kind ? 0 : a.kind === 'album' ? -1 : 1)
-    : a.rank - b.rank || a.catalogRank - b.catalogRank);
+  return [...suggestions].sort((a, b) => a.catalogRank - b.catalogRank || (a.kind === b.kind ? 0 : a.kind === 'album' ? -1 : 1));
 }
 
 function orderCatalogResults(items, query, getMatchRank) {
@@ -3539,8 +3666,15 @@ document.querySelector('.accent-palette').addEventListener('click', event => {
   const swatch = event.target.closest('[data-accent-swatch]');
   if (swatch) applyAccentColor(swatch.dataset.accentSwatch);
 });
+$('#recent-accent-swatches').addEventListener('click', event => {
+  const swatch = event.target.closest('[data-recent-accent-color]');
+  if (swatch) applyAccentColor(swatch.dataset.recentAccentColor);
+});
 $('#accent-color-reset').addEventListener('click', () => applyAccentColor(DEFAULT_ACCENT_COLOR));
 $('#border-thickness').addEventListener('input', event => applyBorderThickness(event.target.value));
+$('#font-size').addEventListener('input', event => applyFontSize(event.target.value));
+$('#reduce-motion').addEventListener('change', event => applyReduceMotion(event.target.checked));
+$('#compact-shelf').addEventListener('change', event => applyCompactShelf(event.target.checked));
 document.addEventListener('pointerdown', event => {
   if ($('#settings-panel').open && !$('.settings-wrap').contains(event.target)) setSettingsOpen(false);
 });
@@ -3573,7 +3707,11 @@ $('#today-label').textContent = new Intl.DateTimeFormat('en', {month: 'short', y
 $('#settings-account-slot').append($('#auth-signed-in'));
 applyTheme(document.documentElement.dataset.theme || 'dark', false);
 applyAccentColor(accentColor, false);
+renderRecentAccentColors();
 applyBorderThickness(borderThickness, false);
+applyFontSize(fontSizePercent, false);
+applyReduceMotion(reduceMotion, false);
+applyCompactShelf(compactShelf, false);
 applyArtistRatingMode(artistRatingMode, false);
 if (syncAllSongRatings()) try { localStorage.setItem(activeStorageKey, JSON.stringify(records)); } catch {}
 renderLibrary();

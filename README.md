@@ -4,7 +4,7 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 
 ## Features
 
-- Search for albums and artists using live suggestions or the full results page. Results default to approximate popularity and can be sorted by relevance.
+- Search for albums and artists using popular-first top-bar suggestions or the full results page. Full results default to approximate popularity and can be sorted by relevance.
 - Catalog search always uses iTunes. In Settings, choose Spotify or Apple Music as the service for track play links; that preference syncs to the account. No Spotify or Apple Music API credentials are needed for new searches.
 - Dropdown choice controls can be searched by typing, including shelf filters, row sorting, theme release selection, chart type, and Stats artist/release choices.
 - Select a release suggestion or search result to preview its tracks without adding it to your shelf. The release window's Add to shelf/Remove from shelf button toggles its saved state; search results also have a separate Add button. Artist suggestions open the artist's discography, where releases can be previewed or explicitly added.
@@ -22,7 +22,8 @@ Side A is a personal music shelf for saving albums, EPs, singles, and artists; r
 - When signed in, shelf layout, filters, row order, sort choices, and custom item order sync to the account; otherwise they stay in this browser.
 - Use the Record shelf and Find music pages in the sidebar. Find music shows popular releases and artists before the first search. Artist profiles return to the shelf or Find Music page they came from.
 - Signed-out visitors can open sign-in from the header; account settings remain in the Settings menu.
-- Choose Light, Dark, or Black appearance, adjust border thickness from 0 to 4 pixels, and customize the accent color in Appearance settings. The border setting applies across the interface, including album covers and cards. Dark theme surfaces stay charcoal gray while accent-driven icons, links, ratings, focus states, and chart colors follow your selection.
+- Choose Light, Medium, Dark, or Black appearance, adjust border thickness from 0 to 4 pixels, adjust font size from 80% to 125%, and customize the accent color with 18 presets, the recent colors row, or the color wheel in Appearance settings. The border setting applies across the interface, including album covers and cards. Dark theme surfaces stay charcoal gray while accent-driven icons, links, ratings, focus states, and chart colors follow your selection.
+- In Preferences, reduce animations or switch to compact shelf cards to fit more releases and artists in each row. These preferences are saved in the current browser.
 - Create an account with a unique username. Choose Spotify or Apple Music for track links in Settings; that preference syncs with records, artists, ratings, and shelf rows across devices. Sign in with either your username or email. Open Account settings from Settings to change your username or password, or delete your account; request a reset link from the sign-in screen.
 - Without an account, the shelf stays in browser storage. If the cloud shelf cannot be loaded, use Retry in account settings to try again.
 
@@ -30,7 +31,7 @@ EP labels are inferred from track count (six tracks or fewer), so some short alb
 
 ## Run it
 
-Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection. Catalog searches use Apple's public iTunes Search API; popular releases use Apple's iTunes top-albums RSS feed with JSONP to avoid browser cross-origin fetch errors. Spotify and Apple Music are used only for track links.
+Open `index.html` in a modern browser. Searching and loading tracklists need an internet connection. Catalog searches use Apple's public iTunes Search API; popular releases use Apple's current Apple Music chart feed with the iTunes top-albums RSS feed as a JSONP fallback. Spotify and Apple Music are used only for track links.
 
 ## Accounts and cloud sync
 

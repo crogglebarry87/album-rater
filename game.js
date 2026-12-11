@@ -2420,7 +2420,7 @@ function updateRecentlyRatedScroll() {
     track.append(duplicate);
   }
   track.style.setProperty('--recent-scroll-distance', `${-distance}px`);
-  track.style.animationDuration = `${Math.max(36, distance / 9)}s`;
+  track.style.animationDuration = `${Math.max(30, distance / 11)}s`;
 }
 
 function renderRecentlyRated() {

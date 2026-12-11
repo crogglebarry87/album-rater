@@ -67,6 +67,9 @@ Deno.serve(async request => {
       return jsonResponse({error: "Invalid username or password."}, 401);
     }
     const {data, error} = await auth.auth.signInWithPassword({email, password: body.password});
+    if (error && /email_not_confirmed|email not confirmed/i.test(`${error.code || ""} ${error.message || ""}`)) {
+      return jsonResponse({error: "email_not_confirmed", email}, 403);
+    }
     if (error || !data.session) return jsonResponse({error: "Invalid username or password."}, 401);
     return jsonResponse({session: data.session});
   } catch (error) {

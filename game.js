@@ -663,6 +663,7 @@ async function submitAuth(event) {
   submit.disabled = true;
   submit.textContent = authMode === 'signup' ? 'Creating…' : 'Signing in…';
   authMessage('');
+  let guestEmailAfterUnconfirmedLogin = '';
   try {
     if (authMode === 'signup') {
       const {data, error} = await supabaseClient.functions.invoke('username-auth', {body: {action: 'create-account', email: identifier, password, username, playbackProvider: signupPlaybackProvider}});
@@ -681,13 +682,34 @@ async function submitAuth(event) {
     } else {
       if (!identifier.includes('@')) {
         const {data, error} = await supabaseClient.functions.invoke('username-auth', {body: {action: 'sign-in', username: identifier, password}});
-        if (error) throw error;
-        if (!data?.session) throw new Error(data?.error || 'Invalid username or password.');
-        const {error: sessionError} = await supabaseClient.auth.setSession(data.session);
-        if (sessionError) throw sessionError;
+        let details = data;
+        if (error) {
+          if (error.context instanceof Response) {
+            try { details = await error.context.clone().json(); } catch {}
+          }
+          if (details?.error !== 'email_not_confirmed') throw new Error(details?.error || error.message || 'Invalid username or password.');
+        }
+        if (details?.error === 'email_not_confirmed') {
+          guestEmailAfterUnconfirmedLogin = String(details.email || '').trim();
+          if (!guestEmailAfterUnconfirmedLogin) throw new Error('This account needs email confirmation. Sign in with your email address to request a confirmation message.');
+        } else {
+          if (!details?.session) throw new Error(details?.error || 'Invalid username or password.');
+          const {error: sessionError} = await supabaseClient.auth.setSession(details.session);
+          if (sessionError) throw sessionError;
+        }
       } else {
         const {error} = await supabaseClient.auth.signInWithPassword({email: identifier, password});
-        if (error) throw error;
+        if (error) {
+          if (/email_not_confirmed|email not confirmed/i.test(`${error.code || ''} ${error.message || ''}`)) {
+            guestEmailAfterUnconfirmedLogin = identifier;
+          } else {
+            throw error;
+          }
+        }
+      }
+      if (guestEmailAfterUnconfirmedLogin) {
+        try { localStorage.setItem(PENDING_CONFIRMATION_KEY, guestEmailAfterUnconfirmedLogin); } catch {}
+        updateAuthUI();
       }
       $('#auth-dialog').close();
     }

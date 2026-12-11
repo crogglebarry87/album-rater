@@ -2494,8 +2494,8 @@ function ratedShelfSongs() {
     }));
 }
 
-const MATCHUP_ELO_K_FACTOR = 32;
-const MATCHUP_ELO_POINTS_PER_RATING_POINT = 200;
+const MATCHUP_ELO_K_FACTOR = 64;
+const MATCHUP_ELO_POINTS_PER_RATING_POINT = 400;
 
 function matchupEloUpdate(player, opponent, result) {
   const ratingDifference = (player.rating - opponent.rating) * MATCHUP_ELO_POINTS_PER_RATING_POINT;

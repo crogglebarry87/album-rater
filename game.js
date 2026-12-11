@@ -2544,33 +2544,15 @@ function chooseSongMatchup() {
     renderSongMatchup();
     return;
   }
-  const nearbyRatingGap = 1;
   const sortedSongs = [...songs].sort((a, b) => a.rating - b.rating || a.key.localeCompare(b.key));
   let candidatePairs = [];
   for (let firstIndex = 0; firstIndex < sortedSongs.length; firstIndex++) {
-    let nearbyCount = 0;
     for (let secondIndex = firstIndex + 1; secondIndex < sortedSongs.length; secondIndex++) {
       const first = sortedSongs[firstIndex];
       const second = sortedSongs[secondIndex];
       const gap = second.rating - first.rating;
-      if (gap > nearbyRatingGap) break;
       if (first.rating >= 10 && second.rating >= 10) continue;
-      candidatePairs.push([first, second]);
-      if (++nearbyCount >= 4) break;
-    }
-  }
-  if (!candidatePairs.length) {
-    let closestGap = Infinity;
-    for (let index = 0; index < sortedSongs.length - 1; index++) {
-      const first = sortedSongs[index];
-      const second = sortedSongs[index + 1];
-      if (first.rating >= 10 && second.rating >= 10) continue;
-      const gap = second.rating - first.rating;
-      if (gap < closestGap) {
-        closestGap = gap;
-        candidatePairs = [];
-      }
-      if (gap === closestGap) candidatePairs.push([first, second]);
+      candidatePairs.push({songs: [first, second], weight: 1 / (1 + gap)});
     }
   }
   if (!candidatePairs.length) {
@@ -2578,7 +2560,9 @@ function chooseSongMatchup() {
     renderSongMatchup('Compare needs at least one song rated below 10.');
     return;
   }
-  const pair = candidatePairs[Math.floor(Math.random() * candidatePairs.length)];
+  const totalWeight = candidatePairs.reduce((sum, candidate) => sum + candidate.weight, 0);
+  let selection = Math.random() * totalWeight;
+  const pair = candidatePairs.find(candidate => (selection -= candidate.weight) < 0)?.songs || candidatePairs[candidatePairs.length - 1].songs;
   pair.sort((a, b) => a.key.localeCompare(b.key));
   songMatchup = {songs: pair};
   renderSongMatchup();

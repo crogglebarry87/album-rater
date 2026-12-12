@@ -21,6 +21,7 @@ const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
 let accentColor = loadAccentColor();
 let savedAccentColor = accentColor;
 let coverAccent = loadCoverAccent();
+let coverAccentPickerActive = false;
 let dynamicCoverAccent = loadBooleanSetting(DYNAMIC_COVER_ACCENT_KEY, true);
 const coverAccentColorCache = new Map();
 let coverAccentHoverToken = 0;
@@ -1246,12 +1247,21 @@ function applyDynamicCoverAccent(enabled, persist = true) {
   if (!dynamicCoverAccent) applyAccentColor(coverAccent?.color || savedAccentColor, false);
 }
 
+function updateCoverAccentPickerSwatch() {
+  const button = $('#cover-accent-picker');
+  button.setAttribute('aria-pressed', String(coverAccentPickerActive));
+  button.style.setProperty('--cover-accent-color', coverAccent?.color || 'conic-gradient(#df6c55,#e5bc54,#69a77b,#5caac4,#9778b8,#df6c55)');
+  button.title = coverAccentPickerActive ? 'Now click cover art to choose its accent color' : 'Choose cover art for the accent';
+}
+
 function selectCoverAccent(image, button) {
   const url = image?.currentSrc || image?.src;
   if (!url) return;
   void coverImageColor(image).then(color => {
     if (!color) return;
     coverAccent = {url, color, label: image.alt.replace(/\s+cover$/i, '') || 'Selected cover'};
+    coverAccentPickerActive = false;
+    updateCoverAccentPickerSwatch();
     try { localStorage.setItem(COVER_ACCENT_KEY, JSON.stringify(coverAccent)); } catch { /* Selection remains active for this page view. */ }
     document.querySelectorAll('[data-use-cover-accent]').forEach(item => {
       const selected = item.dataset.coverAccentUrl === url;
@@ -1268,6 +1278,8 @@ function selectCoverAccent(image, button) {
 
 function clearCoverAccent() {
   coverAccent = null;
+  coverAccentPickerActive = false;
+  updateCoverAccentPickerSwatch();
   try { localStorage.removeItem(COVER_ACCENT_KEY); } catch { /* Selection remains cleared for this page view. */ }
   $('#cover-accent-clear').disabled = true;
   document.querySelectorAll('[data-use-cover-accent]').forEach(button => {
@@ -4258,6 +4270,12 @@ $('#accent-lightness').addEventListener('input', event => {
   applyAccentColor(accentHslToHex(hue, saturation, Number(event.target.value) / 100));
 });
 document.querySelector('.accent-palette').addEventListener('click', event => {
+  const coverPicker = event.target.closest('#cover-accent-picker');
+  if (coverPicker) {
+    coverAccentPickerActive = !coverAccentPickerActive;
+    updateCoverAccentPickerSwatch();
+    return;
+  }
   const swatch = event.target.closest('[data-accent-swatch]');
   if (swatch) applyAccentColor(swatch.dataset.accentSwatch);
 });
@@ -4319,6 +4337,7 @@ applyTheme(document.documentElement.dataset.theme || 'dark', false);
 applyAccentColor(accentColor, false);
 if (coverAccent) applyAccentColor(coverAccent.color, false);
 applyDynamicCoverAccent(dynamicCoverAccent, false);
+updateCoverAccentPickerSwatch();
 $('#cover-accent-clear').disabled = !coverAccent;
 renderRecentAccentColors();
 applyBorderThickness(borderThickness, false);

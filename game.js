@@ -3757,6 +3757,11 @@ window.addEventListener('pointercancel', () => {
   recentlyRatedManualScroll = false;
   recentlyRatedIgnoreClick = false;
 });
+window.addEventListener('blur', () => {
+  recentlyRatedDrag = null;
+  recentlyRatedManualScroll = false;
+  recentlyRatedIgnoreClick = false;
+});
 $('#recently-rated-dialog-close').addEventListener('click', () => $('#recently-rated-dialog').close());
 $('#recently-rated-dialog-done').addEventListener('click', () => $('#recently-rated-dialog').close());
 $('#recently-rated-dialog').addEventListener('click', event => {
@@ -3776,6 +3781,7 @@ $('#artist-discography').addEventListener('click', event => {
   }
 });
 document.addEventListener('click', event => {
+  if (!coverAccentPickerActive) return;
   const image = event.target.closest('img.album-art, img.result-art, img.detail-art, img.recent-release-art');
   if (!image) return;
   event.preventDefault();

@@ -2514,17 +2514,18 @@ function updateRecentlyRatedScroll() {
   if (!group) return;
   const groupWidth = group.scrollWidth;
   if (!groupWidth) return;
-  const loopGroups = 3;
+  const loopGroups = 1;
   const distance = groupWidth * loopGroups;
-  const requiredGroups = loopGroups + Math.ceil(viewport.clientWidth / groupWidth);
+  const requiredGroups = loopGroups + 1 + Math.ceil(viewport.clientWidth / groupWidth);
   while (track.children.length < requiredGroups) {
     const duplicate = group.cloneNode(true);
     duplicate.setAttribute('aria-hidden', 'true');
-    duplicate.inert = true;
+    duplicate.inert = false;
+    duplicate.querySelectorAll('button').forEach(button => { button.tabIndex = -1; });
     track.append(duplicate);
   }
   track.style.setProperty('--recent-scroll-distance', `${-distance}px`);
-  track.style.animationDuration = `${Math.max(30, distance / 13)}s`;
+  track.style.animationDuration = `${Math.max(30, distance / 28)}s`;
 }
 
 function renderRecentlyRated() {
@@ -2547,7 +2548,8 @@ function renderRecentlyRated() {
   for (let index = 1; index < 3; index++) {
     const duplicate = group.cloneNode(true);
     duplicate.setAttribute('aria-hidden', 'true');
-    duplicate.inert = true;
+    duplicate.inert = false;
+    duplicate.querySelectorAll('button').forEach(button => { button.tabIndex = -1; });
     track.append(duplicate);
   }
   updateRecentlyRatedScroll();

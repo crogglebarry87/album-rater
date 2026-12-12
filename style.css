@@ -742,9 +742,10 @@ html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#2
 .recently-rated-heading p{margin:5px 0 0;color:var(--muted);font-size:0.625rem}
 .recently-rated-username{flex:none;color:var(--green);font:0.625rem var(--mono)}
 .recently-rated-viewport{min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:var(--green) var(--surface-hover);touch-action:pan-x}
-.recently-rated-track{display:flex;width:max-content;animation:none}
+.recently-rated-track{display:flex;width:max-content;animation:recent-releases-scroll 64s linear infinite;will-change:transform}
+.recently-rated-viewport:focus-within .recently-rated-track{animation-play-state:paused}
 .recently-rated-group{display:flex;flex:none;gap:12px;padding-right:14px}
-.recently-rated-group[aria-hidden="true"]{display:none;pointer-events:none}
+.recently-rated-group[aria-hidden="true"]{pointer-events:auto}
 .recent-release-card{display:flex;flex:0 0 286px;min-width:0;align-items:center;gap:12px;padding:9px;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--ink);text-align:left;cursor:pointer}
 .recent-release-card:hover,.recent-release-card:focus-visible{border-color:var(--green);outline:0;box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 20%,transparent)}
 .recent-release-card>img,.recent-release-fallback{width:74px;height:74px;flex:none;object-fit:cover;border-radius:3px;background:var(--surface-art,#e5e2d8)}

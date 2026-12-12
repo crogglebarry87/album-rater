@@ -20,6 +20,7 @@ const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
 let accentColor = loadAccentColor();
 let savedAccentColor = accentColor;
+let dynamicAccentReturnColor = accentColor;
 let coverAccent = loadCoverAccent();
 let coverAccentPickerActive = false;
 let dynamicCoverAccent = loadBooleanSetting(DYNAMIC_COVER_ACCENT_KEY, true);
@@ -1196,6 +1197,7 @@ function applyAccentColor(value = accentColor, persist = true) {
   });
   if (persist) {
     savedAccentColor = accentColor;
+    if (dynamicCoverAccent) dynamicAccentReturnColor = accentColor;
     try { localStorage.setItem(ACCENT_COLOR_KEY, accentColor); } catch { /* The accent still applies for this page view. */ }
     rememberRecentAccentColor(accentColor);
   }
@@ -1239,6 +1241,8 @@ async function previewCoverAccent(image) {
 }
 
 function applyDynamicCoverAccent(enabled, persist = true) {
+  const wasEnabled = dynamicCoverAccent;
+  if (enabled && !wasEnabled) dynamicAccentReturnColor = accentColor;
   dynamicCoverAccent = Boolean(enabled);
   coverAccentHoverToken++;
   if (dynamicCoverAccent && coverAccent) clearCoverAccent();
@@ -1246,7 +1250,7 @@ function applyDynamicCoverAccent(enabled, persist = true) {
   if (persist) {
     try { localStorage.setItem(DYNAMIC_COVER_ACCENT_KEY, String(dynamicCoverAccent)); } catch { /* Keep the setting for this page view. */ }
   }
-  if (!dynamicCoverAccent) applyAccentColor(coverAccent?.color || savedAccentColor, false);
+  if (!dynamicCoverAccent) applyAccentColor(coverAccent?.color || dynamicAccentReturnColor || savedAccentColor, false);
 }
 
 function updateCoverAccentPickerSwatch() {
@@ -1263,6 +1267,7 @@ function selectCoverAccent(image, button) {
   void coverImageColor(image).then(color => {
     if (!color) return;
     coverAccent = {url, color, label: image.alt.replace(/\s+cover$/i, '') || 'Selected cover'};
+    applyDynamicCoverAccent(false);
     coverAccentPickerActive = false;
     updateCoverAccentPickerSwatch();
     try { localStorage.setItem(COVER_ACCENT_KEY, JSON.stringify(coverAccent)); } catch { /* Selection remains active for this page view. */ }
@@ -1275,6 +1280,7 @@ function selectCoverAccent(image, button) {
     $('#cover-accent-clear').disabled = false;
     applyAccentColor(color, false);
     savedAccentColor = color;
+    dynamicAccentReturnColor = color;
     try { localStorage.setItem(ACCENT_COLOR_KEY, accentColor); } catch { /* Selection remains active for this page view. */ }
     rememberRecentAccentColor(accentColor);
   });

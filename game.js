@@ -162,6 +162,7 @@ let popularAlbums = [];
 let popularArtists = [];
 let recentlyRatedItems = [];
 let recentlyRatedLoopWidth = 0;
+let recentlyRatedOffset = 0;
 let recentlyRatedFrame = 0;
 let recentlyRatedFrameTime = 0;
 let recentlyRatedManualScroll = false;
@@ -2550,16 +2551,9 @@ function updateRecentlyRatedScroll() {
   const track = $('#recently-rated-track');
   const group = track.firstElementChild;
   if (!group) return;
-  const cards = group.querySelectorAll('.recent-release-card');
-  const firstCard = cards[0];
-  const lastCard = cards[cards.length - 1];
-  if (!firstCard || !lastCard) return;
-  const nextGroup = group.nextElementSibling;
-  const nextFirstCard = nextGroup?.querySelector('.recent-release-card');
-  if (!nextFirstCard) return;
-  const loopWidth = nextFirstCard.getBoundingClientRect().left - firstCard.getBoundingClientRect().left;
+  const loopWidth = group.getBoundingClientRect().width;
   if (!loopWidth) return;
-  const requiredGroups = 3 + Math.ceil(viewport.clientWidth / loopWidth);
+  const requiredGroups = 2 + Math.ceil(viewport.clientWidth / loopWidth);
   while (track.children.length < requiredGroups) {
     const duplicate = group.cloneNode(true);
     duplicate.setAttribute('aria-hidden', 'true');
@@ -2569,29 +2563,24 @@ function updateRecentlyRatedScroll() {
   }
   if (Math.abs(recentlyRatedLoopWidth - loopWidth) > 1) {
     recentlyRatedLoopWidth = loopWidth;
-    viewport.scrollLeft = loopWidth;
+    recentlyRatedOffset %= loopWidth;
   }
+  normalizeRecentlyRatedScroll();
   if (!recentlyRatedFrame) recentlyRatedFrame = requestAnimationFrame(animateRecentlyRatedScroll);
 }
 
 function normalizeRecentlyRatedScroll() {
   if (!recentlyRatedLoopWidth) return;
-  const viewport = $('#recently-rated-viewport');
-  const left = viewport.scrollLeft;
-  const width = recentlyRatedLoopWidth;
-  if (left < width || left >= width * 2) {
-    const wrappedLeft = width + (((left - width) % width) + width) % width;
-    viewport.scrollLeft = wrappedLeft;
-  }
+  recentlyRatedOffset = ((recentlyRatedOffset % recentlyRatedLoopWidth) + recentlyRatedLoopWidth) % recentlyRatedLoopWidth;
+  $('#recently-rated-track').style.transform = `translate3d(${-recentlyRatedOffset}px,0,0)`;
 }
 
 function animateRecentlyRatedScroll(timestamp) {
-  const viewport = $('#recently-rated-viewport');
   if (!recentlyRatedFrameTime) recentlyRatedFrameTime = timestamp;
   const elapsed = Math.min(50, timestamp - recentlyRatedFrameTime);
   recentlyRatedFrameTime = timestamp;
   if (recentlyRatedItems.length && !reduceMotion && !recentlyRatedManualScroll && activePage === 'discover' && document.visibilityState === 'visible') {
-    viewport.scrollLeft += elapsed * .028;
+    recentlyRatedOffset += elapsed * .028;
     normalizeRecentlyRatedScroll();
   }
   recentlyRatedFrame = requestAnimationFrame(animateRecentlyRatedScroll);
@@ -2622,13 +2611,15 @@ function renderRecentlyRated() {
   if (!recentlyRatedItems.length) {
     track.replaceChildren();
     recentlyRatedLoopWidth = 0;
-    $('#recently-rated-viewport').scrollLeft = 0;
+    recentlyRatedOffset = 0;
+    track.style.transform = 'translate3d(0,0,0)';
     return;
   }
   const group = document.createElement('div');
   group.className = 'recently-rated-group';
   group.innerHTML = recentlyRatedItems.map(recentlyRatedMarkup).join('');
   recentlyRatedLoopWidth = 0;
+  recentlyRatedOffset = 0;
   track.replaceChildren(group);
   for (let index = 1; index < 3; index++) {
     const duplicate = group.cloneNode(true);
@@ -3750,29 +3741,26 @@ $('#recently-rated-viewport').addEventListener('click', event => {
   const release = recentlyRatedItems[Number(button?.dataset.openRecentRelease)];
   if (release) void openRecentlyRatedDetail(release);
 });
-$('#recently-rated-viewport').addEventListener('scroll', normalizeRecentlyRatedScroll, {passive: true});
 $('#recently-rated-viewport').addEventListener('pointerenter', resumeRecentlyRatedScroll, {passive: true});
 $('#recently-rated-viewport').addEventListener('wheel', event => {
   if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
     event.preventDefault();
-    event.currentTarget.scrollLeft += event.deltaY;
+    recentlyRatedOffset += event.deltaY;
     normalizeRecentlyRatedScroll();
   }
 }, {passive: false});
 $('#recently-rated-viewport').addEventListener('pointerdown', event => {
-  if (event.pointerType !== 'mouse' || event.button !== 0) return;
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
   recentlyRatedManualScroll = true;
-  recentlyRatedDrag = {startX: event.clientX, lastX: event.clientX, moved: false};
+  recentlyRatedDrag = {startX: event.clientX, startOffset: recentlyRatedOffset, moved: false};
 });
 window.addEventListener('pointermove', event => {
   if (!recentlyRatedDrag) return;
   const distanceFromStart = event.clientX - recentlyRatedDrag.startX;
-  const dx = event.clientX - recentlyRatedDrag.lastX;
-  if (!recentlyRatedDrag.moved && Math.abs(distanceFromStart) < 10) return;
+  if (Math.abs(distanceFromStart) < 10) return;
   recentlyRatedDrag.moved = true;
-  recentlyRatedDrag.lastX = event.clientX;
   recentlyRatedIgnoreClick = true;
-  $('#recently-rated-viewport').scrollLeft -= dx;
+  recentlyRatedOffset = recentlyRatedDrag.startOffset - distanceFromStart;
   normalizeRecentlyRatedScroll();
   event.preventDefault();
 });

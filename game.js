@@ -1181,6 +1181,7 @@ function updateAccentWheel(hex = accentColor) {
 }
 
 function applyAccentColor(value = accentColor, persist = true) {
+  if (persist && dynamicCoverAccent) applyDynamicCoverAccent(false);
   if (persist && coverAccent) clearCoverAccent();
   accentColor = /^#[\da-f]{6}$/i.test(value || '') ? value.toLowerCase() : DEFAULT_ACCENT_COLOR;
   const root = document.documentElement;

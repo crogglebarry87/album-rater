@@ -2543,9 +2543,12 @@ function updateRecentlyRatedScroll() {
   const track = $('#recently-rated-track');
   const group = track.firstElementChild;
   if (!group) return;
-  const groupWidth = group.getBoundingClientRect().width;
-  const loopWidth = groupWidth;
-  if (!groupWidth) return;
+  const cards = group.querySelectorAll('.recent-release-card');
+  const firstCard = cards[0];
+  const lastCard = cards[cards.length - 1];
+  if (!firstCard || !lastCard) return;
+  const loopWidth = lastCard.offsetLeft + lastCard.offsetWidth - firstCard.offsetLeft;
+  if (!loopWidth) return;
   const requiredGroups = 2 + Math.ceil(viewport.clientWidth / loopWidth);
   while (track.children.length < requiredGroups) {
     const duplicate = group.cloneNode(true);
@@ -2583,10 +2586,16 @@ function animateRecentlyRatedScroll(timestamp) {
   if (!recentlyRatedFrameTime) recentlyRatedFrameTime = timestamp;
   const elapsed = Math.min(50, timestamp - recentlyRatedFrameTime);
   recentlyRatedFrameTime = timestamp;
-  if (recentlyRatedItems.length && !reduceMotion && !recentlyRatedManualScroll && !viewport.closest('[hidden]') && !document.querySelector('dialog[open]')) {
+  if (recentlyRatedItems.length && !reduceMotion && !recentlyRatedManualScroll && !viewport.closest('[hidden]') && document.visibilityState === 'visible') {
     viewport.scrollLeft += elapsed * .028;
     normalizeRecentlyRatedScroll();
   }
+  recentlyRatedFrame = requestAnimationFrame(animateRecentlyRatedScroll);
+}
+
+function restartRecentlyRatedAnimation() {
+  if (recentlyRatedFrame) cancelAnimationFrame(recentlyRatedFrame);
+  recentlyRatedFrameTime = 0;
   recentlyRatedFrame = requestAnimationFrame(animateRecentlyRatedScroll);
 }
 
@@ -3167,6 +3176,10 @@ function setPage(page) {
   if (activePage === 'discover') {
     void loadRecentlyRatedReleases();
     if (!discoverHasSearched) void loadPopularDiscover();
+    requestAnimationFrame(() => {
+      updateRecentlyRatedScroll();
+      restartRecentlyRatedAnimation();
+    });
   }
   window.scrollTo(0, 0);
 }
@@ -3771,8 +3784,8 @@ document.addEventListener('visibilitychange', () => {
   recentlyRatedDrag = null;
   recentlyRatedManualScroll = false;
   recentlyRatedIgnoreClick = false;
-  recentlyRatedFrameTime = 0;
   normalizeRecentlyRatedScroll();
+  restartRecentlyRatedAnimation();
 });
 $('#recently-rated-dialog-close').addEventListener('click', () => $('#recently-rated-dialog').close());
 $('#recently-rated-dialog-done').addEventListener('click', () => $('#recently-rated-dialog').close());

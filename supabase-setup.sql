@@ -359,7 +359,7 @@ as $$
       avg(rating) filter (where rating between 1 and 10) as average,
       count(*)::integer as total_tracks,
       count(*) filter (where rating between 1 and 10)::integer as rated_tracks,
-      greatest(coalesce(max(rated_at), '-infinity'::timestamptz), max(updated_at)) as last_rated_at
+      max(rated_at) as last_rated_at
     from unique_tracks
     group by user_id, release_id
     having count(*) > 0

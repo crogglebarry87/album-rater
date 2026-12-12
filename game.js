@@ -2540,7 +2540,7 @@ function updateRecentlyRatedScroll() {
   const group = track.firstElementChild;
   if (!group) return;
   const groupWidth = group.getBoundingClientRect().width;
-  const loopWidth = groupWidth + 12;
+  const loopWidth = groupWidth;
   if (!groupWidth) return;
   const requiredGroups = 2 + Math.ceil(viewport.clientWidth / loopWidth);
   while (track.children.length < requiredGroups) {

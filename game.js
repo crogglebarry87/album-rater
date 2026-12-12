@@ -3161,7 +3161,7 @@ function setPage(page) {
   if (activePage === 'stats') renderStats();
   if (activePage === 'matchup') chooseSongMatchup();
   if (activePage === 'discover') {
-    void loadRecentlyRatedReleases(true);
+    void loadRecentlyRatedReleases();
     if (!discoverHasSearched) void loadPopularDiscover();
   }
   window.scrollTo(0, 0);
@@ -3739,7 +3739,7 @@ window.addEventListener('pointermove', event => {
   if (!recentlyRatedDrag) return;
   const distanceFromStart = event.clientX - recentlyRatedDrag.startX;
   const dx = event.clientX - recentlyRatedDrag.lastX;
-  if (!recentlyRatedDrag.moved && Math.abs(distanceFromStart) < 5) return;
+  if (!recentlyRatedDrag.moved && Math.abs(distanceFromStart) < 10) return;
   recentlyRatedDrag.moved = true;
   recentlyRatedDrag.lastX = event.clientX;
   recentlyRatedIgnoreClick = true;
@@ -3762,6 +3762,14 @@ window.addEventListener('blur', () => {
   recentlyRatedManualScroll = false;
   recentlyRatedIgnoreClick = false;
 });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  recentlyRatedDrag = null;
+  recentlyRatedManualScroll = false;
+  recentlyRatedIgnoreClick = false;
+  recentlyRatedFrameTime = 0;
+  normalizeRecentlyRatedScroll();
+});
 $('#recently-rated-dialog-close').addEventListener('click', () => $('#recently-rated-dialog').close());
 $('#recently-rated-dialog-done').addEventListener('click', () => $('#recently-rated-dialog').close());
 $('#recently-rated-dialog').addEventListener('click', event => {
@@ -3782,7 +3790,7 @@ $('#artist-discography').addEventListener('click', event => {
 });
 document.addEventListener('click', event => {
   if (!coverAccentPickerActive) return;
-  const image = event.target.closest('img.album-art, img.result-art, img.detail-art, img.recent-release-art');
+  const image = event.target.closest('img.album-art, img.result-art, img.detail-art');
   if (!image) return;
   event.preventDefault();
   event.stopImmediatePropagation();

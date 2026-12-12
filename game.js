@@ -2540,8 +2540,9 @@ function updateRecentlyRatedScroll() {
   const group = track.firstElementChild;
   if (!group) return;
   const groupWidth = group.getBoundingClientRect().width;
+  const loopWidth = groupWidth + 12;
   if (!groupWidth) return;
-  const requiredGroups = 2 + Math.ceil(viewport.clientWidth / groupWidth);
+  const requiredGroups = 2 + Math.ceil(viewport.clientWidth / loopWidth);
   while (track.children.length < requiredGroups) {
     const duplicate = group.cloneNode(true);
     duplicate.setAttribute('aria-hidden', 'true');
@@ -2549,10 +2550,10 @@ function updateRecentlyRatedScroll() {
     duplicate.querySelectorAll('button').forEach(button => { button.tabIndex = -1; });
     track.append(duplicate);
   }
-  if (Math.abs(recentlyRatedLoopWidth - groupWidth) > 1) {
-    recentlyRatedLoopWidth = groupWidth;
+  if (Math.abs(recentlyRatedLoopWidth - loopWidth) > 1) {
+    recentlyRatedLoopWidth = loopWidth;
     recentlyRatedScrollAdjusting = true;
-    viewport.scrollLeft = groupWidth;
+    viewport.scrollLeft = loopWidth;
     requestAnimationFrame(() => { recentlyRatedScrollAdjusting = false; });
   }
   if (!recentlyRatedFrame) recentlyRatedFrame = requestAnimationFrame(animateRecentlyRatedScroll);
@@ -2578,7 +2579,7 @@ function animateRecentlyRatedScroll(timestamp) {
   if (!recentlyRatedFrameTime) recentlyRatedFrameTime = timestamp;
   const elapsed = Math.min(50, timestamp - recentlyRatedFrameTime);
   recentlyRatedFrameTime = timestamp;
-  if (recentlyRatedItems.length && !reduceMotion && !recentlyRatedManualScroll && !viewport.closest('[hidden]')) {
+  if (recentlyRatedItems.length && !reduceMotion && !recentlyRatedManualScroll && !viewport.closest('[hidden]') && !document.querySelector('dialog[open]')) {
     viewport.scrollLeft += elapsed * .028;
     normalizeRecentlyRatedScroll();
   }

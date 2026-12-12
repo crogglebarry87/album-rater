@@ -1240,6 +1240,7 @@ async function previewCoverAccent(image) {
 
 function applyDynamicCoverAccent(enabled, persist = true) {
   dynamicCoverAccent = Boolean(enabled);
+  coverAccentHoverToken++;
   if (dynamicCoverAccent && coverAccent) clearCoverAccent();
   $('#dynamic-cover-accent').setAttribute('aria-pressed', String(dynamicCoverAccent));
   if (persist) {

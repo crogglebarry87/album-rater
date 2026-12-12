@@ -1240,6 +1240,7 @@ async function previewCoverAccent(image) {
 
 function applyDynamicCoverAccent(enabled, persist = true) {
   dynamicCoverAccent = Boolean(enabled);
+  if (dynamicCoverAccent && coverAccent) clearCoverAccent();
   $('#dynamic-cover-accent').setAttribute('aria-pressed', String(dynamicCoverAccent));
   if (persist) {
     try { localStorage.setItem(DYNAMIC_COVER_ACCENT_KEY, String(dynamicCoverAccent)); } catch { /* Keep the setting for this page view. */ }
@@ -1252,6 +1253,7 @@ function updateCoverAccentPickerSwatch() {
   button.setAttribute('aria-pressed', String(coverAccentPickerActive));
   button.style.setProperty('--cover-accent-color', coverAccent?.color || 'conic-gradient(#df6c55,#e5bc54,#69a77b,#5caac4,#9778b8,#df6c55)');
   button.title = coverAccentPickerActive ? 'Now click cover art to choose its accent color' : 'Choose cover art for the accent';
+  document.querySelectorAll('[data-use-cover-accent]').forEach(item => { item.hidden = !coverAccentPickerActive; });
 }
 
 function selectCoverAccent(image, button) {
@@ -1284,7 +1286,7 @@ function clearCoverAccent() {
   try { localStorage.removeItem(COVER_ACCENT_KEY); } catch { /* Selection remains cleared for this page view. */ }
   $('#cover-accent-clear').disabled = true;
   document.querySelectorAll('[data-use-cover-accent]').forEach(button => {
-    button.hidden = false;
+    button.hidden = !coverAccentPickerActive;
     button.setAttribute('aria-pressed', 'false');
     button.textContent = 'Use cover';
   });
@@ -3116,7 +3118,7 @@ function recordMarkup(record, shelfItemId = record.id) {
   const coverUrl = record.artwork ? artwork(record.artwork, 480) : '';
   const isSelectedCover = Boolean(coverAccent && coverUrl && coverAccent.url === coverUrl);
   return `<article class="album-card" tabindex="0" role="button" aria-label="Rate ${escapeAttr(record.title)} by ${escapeAttr(record.artist)}" data-open="${record.id}" data-shelf-item-id="${escapeAttr(shelfItemId)}">
-    <div class="album-art-wrap">${record.artwork ? `<img class="album-art" src="${escapeAttr(coverUrl)}" crossorigin="anonymous" alt="${escapeAttr(record.title)} cover — click to use as accent" title="Click cover art to use its color" loading="lazy"><button class="cover-accent-select" type="button" data-use-cover-accent data-cover-accent-url="${escapeAttr(coverUrl)}" aria-pressed="${isSelectedCover}"${coverAccent ? ' hidden' : ''} aria-label="${isSelectedCover ? 'Using' : 'Use'} ${escapeAttr(record.title)} cover for accent color">${isSelectedCover ? 'Using cover' : 'Use cover'}</button>` : '<div class="album-fallback">A</div>'}
+    <div class="album-art-wrap">${record.artwork ? `<img class="album-art" src="${escapeAttr(coverUrl)}" crossorigin="anonymous" alt="${escapeAttr(record.title)} cover — click to use as accent" title="Click cover art to use its color" loading="lazy"><button class="cover-accent-select" type="button" data-use-cover-accent data-cover-accent-url="${escapeAttr(coverUrl)}" aria-pressed="${isSelectedCover}"${coverAccentPickerActive ? '' : ' hidden'} aria-label="${isSelectedCover ? 'Using' : 'Use'} ${escapeAttr(record.title)} cover for accent color">${isSelectedCover ? 'Using cover' : 'Use cover'}</button>` : '<div class="album-fallback">A</div>'}
     <span class="rating-badge">${info.average == null ? '—' : `${formatAverage(info.average)} <small>/ 10</small>`}</span><span class="card-type">${escapeHTML(record.type || 'ALBUM / EP')}</span></div>
     <h3>${escapeHTML(record.title)}</h3><div class="album-artist">${escapeHTML(record.artist)}${record.year ? ` · ${escapeHTML(record.year)}` : ''}</div>
     <div class="card-progress"><span style="width:${progress}%"></span></div><div class="card-progress-label">${info.count} / ${info.total} TRACKS RATED</div>

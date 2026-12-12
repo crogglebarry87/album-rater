@@ -2554,7 +2554,10 @@ function updateRecentlyRatedScroll() {
   const firstCard = cards[0];
   const lastCard = cards[cards.length - 1];
   if (!firstCard || !lastCard) return;
-  const loopWidth = lastCard.offsetLeft + lastCard.offsetWidth - firstCard.offsetLeft;
+  const nextGroup = group.nextElementSibling;
+  const nextFirstCard = nextGroup?.querySelector('.recent-release-card');
+  if (!nextFirstCard) return;
+  const loopWidth = nextFirstCard.offsetLeft - firstCard.offsetLeft;
   if (!loopWidth) return;
   const requiredGroups = 2 + Math.ceil(viewport.clientWidth / loopWidth);
   while (track.children.length < requiredGroups) {
@@ -2593,7 +2596,7 @@ function animateRecentlyRatedScroll(timestamp) {
   if (!recentlyRatedFrameTime) recentlyRatedFrameTime = timestamp;
   const elapsed = Math.min(50, timestamp - recentlyRatedFrameTime);
   recentlyRatedFrameTime = timestamp;
-  if (recentlyRatedItems.length && !reduceMotion && !recentlyRatedManualScroll && !viewport.closest('[hidden]') && document.visibilityState === 'visible') {
+  if (recentlyRatedItems.length && !reduceMotion && !recentlyRatedManualScroll && activePage === 'discover' && document.visibilityState === 'visible') {
     viewport.scrollLeft += elapsed * .028;
     normalizeRecentlyRatedScroll();
   }
@@ -3786,6 +3789,8 @@ window.addEventListener('blur', () => {
   recentlyRatedManualScroll = false;
   recentlyRatedIgnoreClick = false;
 });
+window.addEventListener('pageshow', restartRecentlyRatedAnimation);
+window.addEventListener('focus', restartRecentlyRatedAnimation);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   recentlyRatedDrag = null;

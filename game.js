@@ -5,6 +5,7 @@ const THEME_KEY = 'side-a-theme-v1';
 const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
 const ACCENT_COLOR_KEY = 'side-a-accent-color-v1';
 const COVER_ACCENT_KEY = 'side-a-cover-accent-v1';
+const DYNAMIC_COVER_ACCENT_KEY = 'side-a-dynamic-cover-accent-v1';
 const RECENT_ACCENT_COLORS_KEY = 'side-a-recent-accent-colors-v1';
 const DEFAULT_ACCENT_COLOR = '#4ca1d7';
 const BORDER_THICKNESS_KEY = 'side-a-border-thickness-v1';
@@ -18,7 +19,9 @@ const SHOW_RECENT_RELEASES_KEY = 'side-a-show-releases-in-recent-v1';
 const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
 let accentColor = loadAccentColor();
+let savedAccentColor = accentColor;
 let coverAccent = loadCoverAccent();
+let dynamicCoverAccent = loadBooleanSetting(DYNAMIC_COVER_ACCENT_KEY, true);
 const coverAccentColorCache = new Map();
 let coverAccentHoverToken = 0;
 let recentAccentColors = loadRecentAccentColors();
@@ -1176,6 +1179,7 @@ function applyAccentColor(value = accentColor, persist = true) {
     button.setAttribute('aria-pressed', String(button.dataset.recentAccentColor === accentColor));
   });
   if (persist) {
+    savedAccentColor = accentColor;
     try { localStorage.setItem(ACCENT_COLOR_KEY, accentColor); } catch { /* The accent still applies for this page view. */ }
     rememberRecentAccentColor(accentColor);
   }
@@ -1212,10 +1216,19 @@ async function coverImageColor(image) {
 }
 
 async function previewCoverAccent(image) {
-  if (coverAccent) return;
+  if (coverAccent || !dynamicCoverAccent) return;
   const token = ++coverAccentHoverToken;
   const color = await coverImageColor(image);
-  if (color && token === coverAccentHoverToken && !coverAccent) applyAccentColor(color, false);
+  if (color && token === coverAccentHoverToken && !coverAccent && dynamicCoverAccent) applyAccentColor(color, false);
+}
+
+function applyDynamicCoverAccent(enabled, persist = true) {
+  dynamicCoverAccent = Boolean(enabled);
+  $('#dynamic-cover-accent').checked = dynamicCoverAccent;
+  if (persist) {
+    try { localStorage.setItem(DYNAMIC_COVER_ACCENT_KEY, String(dynamicCoverAccent)); } catch { /* Keep the setting for this page view. */ }
+  }
+  if (!dynamicCoverAccent) applyAccentColor(coverAccent?.color || savedAccentColor, false);
 }
 
 function selectCoverAccent(image, button) {
@@ -1232,6 +1245,7 @@ function selectCoverAccent(image, button) {
     });
     $('#cover-accent-clear').disabled = false;
     applyAccentColor(color, false);
+    savedAccentColor = color;
     try { localStorage.setItem(ACCENT_COLOR_KEY, accentColor); } catch { /* Selection remains active for this page view. */ }
     rememberRecentAccentColor(accentColor);
   });
@@ -4160,6 +4174,7 @@ $('#recent-accent-swatches').addEventListener('click', event => {
 });
 $('#accent-color-reset').addEventListener('click', () => applyAccentColor(DEFAULT_ACCENT_COLOR));
 $('#cover-accent-clear').addEventListener('click', clearCoverAccent);
+$('#dynamic-cover-accent').addEventListener('change', event => applyDynamicCoverAccent(event.target.checked));
 $('#border-thickness').addEventListener('input', event => applyBorderThickness(event.target.value));
 $('#font-size').addEventListener('input', event => applyFontSize(event.target.value));
 $('#reduce-motion').addEventListener('change', event => applyReduceMotion(event.target.checked));
@@ -4210,6 +4225,7 @@ $('#settings-account-slot').append($('#auth-signed-in'));
 applyTheme(document.documentElement.dataset.theme || 'dark', false);
 applyAccentColor(accentColor, false);
 if (coverAccent) applyAccentColor(coverAccent.color, false);
+applyDynamicCoverAccent(dynamicCoverAccent, false);
 $('#cover-accent-clear').disabled = !coverAccent;
 renderRecentAccentColors();
 applyBorderThickness(borderThickness, false);

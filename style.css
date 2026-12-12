@@ -751,7 +751,7 @@ html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#2
 .recently-rated-username{flex:none;color:var(--green);font:0.625rem var(--mono)}
 .recently-rated-viewport{min-width:0;overflow:hidden;overscroll-behavior-inline:contain;touch-action:pan-y;cursor:grab}
 .recently-rated-viewport:active{cursor:grabbing}
-.recently-rated-track{display:flex;width:max-content;gap:0;will-change:transform}
+.recently-rated-track{position:relative;left:0;display:flex;width:max-content;gap:0}
 .recently-rated-group{display:flex;flex:none;gap:12px;padding-right:12px}
 .recently-rated-group[aria-hidden="true"]{pointer-events:auto}
 .recent-release-card{display:flex;flex:0 0 286px;min-width:0;align-items:center;gap:12px;padding:9px;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--ink);text-align:left;cursor:pointer}
@@ -778,7 +778,6 @@ html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#2
 .recently-rated-detail-empty{margin:10px 0;color:var(--muted);font-size:0.6875rem;line-height:1.5}
 #recently-rated-detail-users{max-width:75%;line-height:1.45;letter-spacing:normal}
 html[data-reduce-motion="true"] .recently-rated-track{animation:none}
-html[data-reduce-motion="true"] .recently-rated-viewport{overflow-x:auto}
 @media(max-width:720px){.recently-rated-section{margin-top:22px;padding-top:18px}.recent-release-card{flex-basis:264px}}
 
 /* Discord-inspired neutral surfaces for Side A's Light, Medium (Ash), Dark, and Black (Onyx) themes. */

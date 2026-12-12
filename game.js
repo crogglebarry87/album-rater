@@ -165,6 +165,7 @@ let recentlyRatedLoopWidth = 0;
 let recentlyRatedOffset = 0;
 let recentlyRatedFrame = 0;
 let recentlyRatedFrameTime = 0;
+let recentlyRatedResumeFrame = 0;
 let recentlyRatedManualScroll = false;
 let recentlyRatedDrag = null;
 let recentlyRatedIgnoreClick = false;
@@ -2572,7 +2573,7 @@ function updateRecentlyRatedScroll() {
 function normalizeRecentlyRatedScroll() {
   if (!recentlyRatedLoopWidth) return;
   recentlyRatedOffset = ((recentlyRatedOffset % recentlyRatedLoopWidth) + recentlyRatedLoopWidth) % recentlyRatedLoopWidth;
-  $('#recently-rated-track').style.transform = `translate3d(${-recentlyRatedOffset}px,0,0)`;
+  $('#recently-rated-track').style.left = `${-recentlyRatedOffset}px`;
 }
 
 function animateRecentlyRatedScroll(timestamp) {
@@ -2594,9 +2595,16 @@ function restartRecentlyRatedAnimation() {
 
 function resumeRecentlyRatedScroll() {
   if (activePage !== 'discover') return;
-  updateRecentlyRatedScroll();
-  normalizeRecentlyRatedScroll();
-  restartRecentlyRatedAnimation();
+  if (recentlyRatedResumeFrame) cancelAnimationFrame(recentlyRatedResumeFrame);
+  recentlyRatedResumeFrame = requestAnimationFrame(() => {
+    recentlyRatedResumeFrame = requestAnimationFrame(() => {
+      recentlyRatedResumeFrame = 0;
+      if (activePage !== 'discover' || document.visibilityState !== 'visible') return;
+      updateRecentlyRatedScroll();
+      normalizeRecentlyRatedScroll();
+      restartRecentlyRatedAnimation();
+    });
+  });
 }
 
 function renderRecentlyRated() {
@@ -2612,7 +2620,7 @@ function renderRecentlyRated() {
     track.replaceChildren();
     recentlyRatedLoopWidth = 0;
     recentlyRatedOffset = 0;
-    track.style.transform = 'translate3d(0,0,0)';
+    track.style.left = '0px';
     return;
   }
   const group = document.createElement('div');
@@ -3178,10 +3186,7 @@ function setPage(page) {
   if (activePage === 'discover') {
     void loadRecentlyRatedReleases();
     if (!discoverHasSearched) void loadPopularDiscover();
-    requestAnimationFrame(() => {
-      updateRecentlyRatedScroll();
-      restartRecentlyRatedAnimation();
-    });
+    resumeRecentlyRatedScroll();
   }
   window.scrollTo(0, 0);
 }

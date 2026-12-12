@@ -751,7 +751,7 @@ html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#2
 .recently-rated-viewport:active{cursor:grabbing}
 .recently-rated-viewport::-webkit-scrollbar{display:none}
 .recently-rated-track{display:flex;width:max-content;gap:0}
-.recently-rated-group{display:flex;flex:none;gap:12px}
+.recently-rated-group{display:flex;flex:none;gap:0}
 .recently-rated-group[aria-hidden="true"]{pointer-events:auto}
 .recent-release-card{display:flex;flex:0 0 286px;min-width:0;align-items:center;gap:12px;padding:9px;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--ink);text-align:left;cursor:pointer}
 .recent-release-card:hover,.recent-release-card:focus-visible{border-color:var(--green);outline:0;box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 20%,transparent)}

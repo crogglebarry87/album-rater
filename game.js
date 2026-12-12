@@ -2559,7 +2559,7 @@ function updateRecentlyRatedScroll() {
   if (!nextFirstCard) return;
   const loopWidth = nextFirstCard.getBoundingClientRect().left - firstCard.getBoundingClientRect().left;
   if (!loopWidth) return;
-  const requiredGroups = 2 + Math.ceil(viewport.clientWidth / loopWidth);
+  const requiredGroups = 3 + Math.ceil(viewport.clientWidth / loopWidth);
   while (track.children.length < requiredGroups) {
     const duplicate = group.cloneNode(true);
     duplicate.setAttribute('aria-hidden', 'true');
@@ -2601,6 +2601,13 @@ function restartRecentlyRatedAnimation() {
   if (recentlyRatedFrame) cancelAnimationFrame(recentlyRatedFrame);
   recentlyRatedFrameTime = 0;
   recentlyRatedFrame = requestAnimationFrame(animateRecentlyRatedScroll);
+}
+
+function resumeRecentlyRatedScroll() {
+  if (activePage !== 'discover') return;
+  updateRecentlyRatedScroll();
+  normalizeRecentlyRatedScroll();
+  restartRecentlyRatedAnimation();
 }
 
 function renderRecentlyRated() {
@@ -3744,6 +3751,7 @@ $('#recently-rated-viewport').addEventListener('click', event => {
   if (release) void openRecentlyRatedDetail(release);
 });
 $('#recently-rated-viewport').addEventListener('scroll', normalizeRecentlyRatedScroll, {passive: true});
+$('#recently-rated-viewport').addEventListener('pointerenter', resumeRecentlyRatedScroll, {passive: true});
 $('#recently-rated-viewport').addEventListener('wheel', event => {
   if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
     event.preventDefault();
@@ -3783,15 +3791,14 @@ window.addEventListener('blur', () => {
   recentlyRatedManualScroll = false;
   recentlyRatedIgnoreClick = false;
 });
-window.addEventListener('pageshow', restartRecentlyRatedAnimation);
-window.addEventListener('focus', restartRecentlyRatedAnimation);
+window.addEventListener('pageshow', resumeRecentlyRatedScroll);
+window.addEventListener('focus', resumeRecentlyRatedScroll);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   recentlyRatedDrag = null;
   recentlyRatedManualScroll = false;
   recentlyRatedIgnoreClick = false;
-  normalizeRecentlyRatedScroll();
-  restartRecentlyRatedAnimation();
+  resumeRecentlyRatedScroll();
 });
 $('#recently-rated-dialog-close').addEventListener('click', () => $('#recently-rated-dialog').close());
 $('#recently-rated-dialog-done').addEventListener('click', () => $('#recently-rated-dialog').close());

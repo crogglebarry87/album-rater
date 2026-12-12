@@ -254,7 +254,7 @@ as $$
       avg(rating) filter (where rating between 1 and 10) as average,
       count(*)::integer as total_tracks,
       count(*) filter (where rating between 1 and 10)::integer as rated_tracks,
-      greatest(coalesce(max(rated_at), '-infinity'::timestamptz), max(updated_at)) as last_rated_at
+      max(rated_at) as last_rated_at
     from unique_tracks
     group by user_id, release_id
     having count(*) > 0
@@ -292,8 +292,10 @@ revoke all on function public.side_a_recently_rated_releases(integer) from publi
 grant execute on function public.side_a_recently_rated_releases(integer) to anon, authenticated;
 
 drop function if exists public.side_a_recently_rated_release_details(text, integer);
+drop function if exists public.side_a_recently_rated_release_details(text, text, integer);
+drop function if exists public.side_a_recently_rated_release_details(integer, text, text);
 
-create or replace function public.side_a_recently_rated_release_details(requested_release_id text, requested_rating_key text, requested_limit integer default 30)
+create or replace function public.side_a_recently_rated_release_details(requested_limit integer, requested_rating_key text, requested_release_id text)
 returns jsonb
 language sql
 stable
@@ -398,8 +400,8 @@ as $$
   from contributor_details;
 $$;
 
-revoke all on function public.side_a_recently_rated_release_details(text, text, integer) from public;
-grant execute on function public.side_a_recently_rated_release_details(text, text, integer) to anon, authenticated;
+revoke all on function public.side_a_recently_rated_release_details(integer, text, text) from public;
+grant execute on function public.side_a_recently_rated_release_details(integer, text, text) to anon, authenticated;
 
 alter table public.side_a_profiles enable row level security;
 revoke all on table public.side_a_profiles from public, anon, authenticated;

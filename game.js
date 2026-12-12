@@ -4,6 +4,7 @@ const SHELF_ROWS_KEY = 'side-a-shelf-rows-v1';
 const THEME_KEY = 'side-a-theme-v1';
 const ARTIST_RATING_KEY = 'side-a-artist-rating-mode-v1';
 const ACCENT_COLOR_KEY = 'side-a-accent-color-v1';
+const COVER_ACCENT_KEY = 'side-a-cover-accent-v1';
 const RECENT_ACCENT_COLORS_KEY = 'side-a-recent-accent-colors-v1';
 const DEFAULT_ACCENT_COLOR = '#4ca1d7';
 const BORDER_THICKNESS_KEY = 'side-a-border-thickness-v1';
@@ -17,6 +18,9 @@ const SHOW_RECENT_RELEASES_KEY = 'side-a-show-releases-in-recent-v1';
 const CATALOG_PROVIDER_KEY = 'side-a-catalog-provider-v1';
 const PLAYBACK_PROVIDER_KEY = 'side-a-playback-provider-v1';
 let accentColor = loadAccentColor();
+let coverAccent = loadCoverAccent();
+const coverAccentColorCache = new Map();
+let coverAccentHoverToken = 0;
 let recentAccentColors = loadRecentAccentColors();
 let recentAccentSaveTimer = 0;
 let borderThickness = loadBorderThickness();
@@ -36,6 +40,14 @@ function loadAccentColor() {
     const saved = localStorage.getItem(ACCENT_COLOR_KEY);
     return /^#[\da-f]{6}$/i.test(saved || '') ? saved.toLowerCase() : DEFAULT_ACCENT_COLOR;
   } catch { return DEFAULT_ACCENT_COLOR; }
+}
+function loadCoverAccent() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COVER_ACCENT_KEY) || 'null');
+    return saved && typeof saved.url === 'string' && /^#[\da-f]{6}$/i.test(saved.color || '')
+      ? {url: saved.url, color: saved.color.toLowerCase(), label: String(saved.label || 'Selected cover')}
+      : null;
+  } catch { return null; }
 }
 function loadRecentAccentColors() {
   try {
@@ -1149,6 +1161,7 @@ function updateAccentWheel(hex = accentColor) {
 }
 
 function applyAccentColor(value = accentColor, persist = true) {
+  if (persist && coverAccent) clearCoverAccent();
   accentColor = /^#[\da-f]{6}$/i.test(value || '') ? value.toLowerCase() : DEFAULT_ACCENT_COLOR;
   const root = document.documentElement;
   root.style.setProperty('--green', accentColor);
@@ -1166,6 +1179,72 @@ function applyAccentColor(value = accentColor, persist = true) {
     try { localStorage.setItem(ACCENT_COLOR_KEY, accentColor); } catch { /* The accent still applies for this page view. */ }
     rememberRecentAccentColor(accentColor);
   }
+}
+
+async function coverImageColor(image) {
+  if (!image?.src) return null;
+  if (coverAccentColorCache.has(image.src)) return coverAccentColorCache.get(image.src);
+  try {
+    if (!image.complete || !image.naturalWidth) await image.decode();
+    if (!image.naturalWidth) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const context = canvas.getContext('2d', {willReadFrequently: true});
+    context.drawImage(image, 0, 0, 32, 32);
+    const pixels = context.getImageData(0, 0, 32, 32).data;
+    let red = 0, green = 0, blue = 0, weightTotal = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+      const high = Math.max(r, g, b), low = Math.min(r, g, b);
+      const saturation = high ? (high - low) / high : 0;
+      const lightness = (high + low) / 510;
+      if (lightness < .12 || lightness > .9) continue;
+      const weight = .15 + saturation * 1.5;
+      red += r * weight; green += g * weight; blue += b * weight; weightTotal += weight;
+    }
+    if (!weightTotal) return null;
+    const color = `#${[red, green, blue].map(value => Math.round(value / weightTotal).toString(16).padStart(2, '0')).join('')}`;
+    coverAccentColorCache.set(image.src, color);
+    return color;
+  } catch {
+    return null;
+  }
+}
+
+async function previewCoverAccent(image) {
+  if (coverAccent) return;
+  const token = ++coverAccentHoverToken;
+  const color = await coverImageColor(image);
+  if (color && token === coverAccentHoverToken && !coverAccent) applyAccentColor(color, false);
+}
+
+function selectCoverAccent(image, button) {
+  const url = image?.currentSrc || image?.src;
+  if (!url) return;
+  void coverImageColor(image).then(color => {
+    if (!color) return;
+    coverAccent = {url, color, label: image.alt.replace(/\s+cover$/i, '') || 'Selected cover'};
+    try { localStorage.setItem(COVER_ACCENT_KEY, JSON.stringify(coverAccent)); } catch { /* Selection remains active for this page view. */ }
+    document.querySelectorAll('[data-use-cover-accent]').forEach(item => {
+      const selected = item.dataset.coverAccentUrl === url;
+      item.setAttribute('aria-pressed', String(selected));
+      item.textContent = selected ? 'Using cover' : 'Use cover';
+    });
+    $('#cover-accent-clear').disabled = false;
+    applyAccentColor(color, false);
+    try { localStorage.setItem(ACCENT_COLOR_KEY, accentColor); } catch { /* Selection remains active for this page view. */ }
+    rememberRecentAccentColor(accentColor);
+  });
+}
+
+function clearCoverAccent() {
+  coverAccent = null;
+  try { localStorage.removeItem(COVER_ACCENT_KEY); } catch { /* Selection remains cleared for this page view. */ }
+  $('#cover-accent-clear').disabled = true;
+  document.querySelectorAll('[data-use-cover-accent]').forEach(button => {
+    button.setAttribute('aria-pressed', 'false');
+    button.textContent = 'Use cover';
+  });
 }
 
 function renderRecentAccentColors() {
@@ -2510,7 +2589,7 @@ async function openRecentlyRatedDetail(release) {
   $('#recently-rated-detail-users').textContent = 'Track ratings are shown according to this listener’s privacy setting.';
   const art = $('#recently-rated-detail-art');
   art.hidden = !release.artwork;
-  if (release.artwork) art.src = artwork(release.artwork, 600);
+  if (release.artwork) { art.crossOrigin = 'anonymous'; art.src = artwork(release.artwork, 600); }
   const contributors = $('#recently-rated-detail-contributors');
   contributors.innerHTML = '<p class="recently-rated-detail-empty">Loading shared track ratings…</p>';
   if (!dialog.open) dialog.showModal();
@@ -2611,7 +2690,7 @@ function songCollection(song) {
 function songResultMarkup(song) {
   const collection = songCollection(song);
   const alreadySaved = records.some(record => String(record.id) === String(collection.collectionId));
-  return `<article class="search-result song-search-result"><button class="result-open" type="button" data-open-catalog="${escapeAttr(collection.collectionId)}" aria-label="Open ${escapeAttr(song.trackName)} by ${escapeAttr(song.artistName)}"><img class="result-art" src="${escapeAttr(artwork(song.artworkUrl100, 160))}" alt="" loading="lazy"><span class="result-info"><span class="result-title">${escapeHTML(song.trackName)}</span><span class="result-meta">${escapeHTML(song.artistName)} · ${escapeHTML(song.collectionName || 'Unknown release')} · SONG</span></span></button><button class="result-add" type="button" data-add="${escapeAttr(collection.collectionId)}" ${alreadySaved ? 'disabled' : ''}>${alreadySaved ? 'On shelf' : 'Add release'}</button></article>`;
+  return `<article class="search-result song-search-result"><button class="result-open" type="button" data-open-catalog="${escapeAttr(collection.collectionId)}" aria-label="Open ${escapeAttr(song.trackName)} by ${escapeAttr(song.artistName)}"><img class="result-art" src="${escapeAttr(artwork(song.artworkUrl100, 160))}" crossorigin="anonymous" alt="" loading="lazy"><span class="result-info"><span class="result-title">${escapeHTML(song.trackName)}</span><span class="result-meta">${escapeHTML(song.artistName)} · ${escapeHTML(collection.collectionName || 'Unknown release')} · SONG</span></span></button><button class="result-add" type="button" data-add="${escapeAttr(collection.collectionId)}" ${alreadySaved ? 'disabled' : ''}>${alreadySaved ? 'On shelf' : 'Add release'}</button></article>`;
 }
 
 function renderDiscoverResults(container, query = '', popular = false) {
@@ -2758,7 +2837,7 @@ function resultMarkup(album) {
   const year = album.releaseDate?.slice(0, 4);
   return `<article class="search-result">
     <button class="result-open" type="button" data-open-catalog="${album.collectionId}" aria-label="Open ${escapeAttr(album.collectionName)} by ${escapeAttr(album.artistName)}">
-      <img class="result-art" src="${escapeAttr(artwork(album.artworkUrl100, 160))}" alt="" loading="lazy">
+      <img class="result-art" src="${escapeAttr(artwork(album.artworkUrl100, 160))}" crossorigin="anonymous" alt="" loading="lazy">
       <span class="result-info"><span class="result-title">${escapeHTML(album.collectionName)}</span><span class="result-meta">${escapeHTML(album.artistName)} · ${year ? `${escapeHTML(year)} · ` : ''}${releaseType(album)}</span></span>
     </button>
     <button class="result-add" data-add="${album.collectionId}" ${alreadySaved ? 'disabled' : ''}>${alreadySaved ? 'On shelf' : '+ Add'}</button>
@@ -2955,8 +3034,10 @@ async function buildAlbumRecord(collectionId) {
 function recordMarkup(record, shelfItemId = record.id) {
   const info = scoreInfo(record);
   const progress = info.total ? Math.round(info.count / info.total * 100) : 0;
+  const coverUrl = record.artwork ? artwork(record.artwork, 480) : '';
+  const isSelectedCover = Boolean(coverAccent && coverUrl && coverAccent.url === coverUrl);
   return `<article class="album-card" tabindex="0" role="button" aria-label="Rate ${escapeAttr(record.title)} by ${escapeAttr(record.artist)}" data-open="${record.id}" data-shelf-item-id="${escapeAttr(shelfItemId)}">
-    <div class="album-art-wrap">${record.artwork ? `<img class="album-art" src="${escapeAttr(artwork(record.artwork, 480))}" alt="${escapeAttr(record.title)} cover" loading="lazy">` : '<div class="album-fallback">A</div>'}
+    <div class="album-art-wrap">${record.artwork ? `<img class="album-art" src="${escapeAttr(coverUrl)}" crossorigin="anonymous" alt="${escapeAttr(record.title)} cover" loading="lazy"><button class="cover-accent-select" type="button" data-use-cover-accent data-cover-accent-url="${escapeAttr(coverUrl)}" aria-pressed="${isSelectedCover}" aria-label="${isSelectedCover ? 'Using' : 'Use'} ${escapeAttr(record.title)} cover for accent color">${isSelectedCover ? 'Using cover' : 'Use cover'}</button>` : '<div class="album-fallback">A</div>'}
     <span class="rating-badge">${info.average == null ? '—' : `${formatAverage(info.average)} <small>/ 10</small>`}</span><span class="card-type">${escapeHTML(record.type || 'ALBUM / EP')}</span></div>
     <h3>${escapeHTML(record.title)}</h3><div class="album-artist">${escapeHTML(record.artist)}${record.year ? ` · ${escapeHTML(record.year)}` : ''}</div>
     <div class="card-progress"><span style="width:${progress}%"></span></div><div class="card-progress-label">${info.count} / ${info.total} TRACKS RATED</div>
@@ -3248,7 +3329,7 @@ function detailMarkup(record) {
   const sharedView = currentSharedRelease && String(currentPreviewRecord?.id) === String(shelfRecordId);
   const isOnShelf = !sharedView && records.some(item => String(item.id) === String(shelfRecordId));
   const rateAttrs = isOnShelf ? '' : ' disabled';
-  return `<div class="detail-head">${record.artwork ? `<img class="detail-art" src="${escapeAttr(artwork(record.artwork, 320))}" alt="${escapeAttr(record.title)} cover">` : '<div class="detail-art album-fallback">A</div>'}
+  return `<div class="detail-head">${record.artwork ? `<img class="detail-art" crossorigin="anonymous" src="${escapeAttr(artwork(record.artwork, 320))}" alt="${escapeAttr(record.title)} cover">` : '<div class="detail-art album-fallback">A</div>'}
     <div class="detail-copy"><div class="detail-kicker">${escapeHTML(record.type || 'ALBUM / EP')} ${record.year ? `· ${escapeHTML(record.year)}` : ''}</div><h2>${escapeHTML(record.title)}</h2><p>${escapeHTML(record.artist)} · ${tracks.length} tracks</p><div class="detail-score"><strong>${formatAverage(info.average)}</strong><span>/ 10${info.count ? ` · ${info.count} of ${info.total} rated` : ' · no tracks rated yet'}</span></div><div class="community-rating" id="community-release-rating"></div></div></div>
     ${tracks.length ? `<div class="track-heading"><span>TRACKLIST</span><div class="track-heading-actions"><span>TYPE SCORE · 1–10</span><button class="track-reorder-toggle" type="button" data-track-reorder aria-pressed="${reorderMode}"${rateAttrs}>${reorderMode ? 'Done' : 'Reorder tracks'}</button></div></div><div class="track-list${reorderMode ? ' is-reordering' : ''}">${tracks.map((track, index) => { const playback = trackPlaybackLink(record, track); const externalTarget = '_self'; return `<div class="track-row" data-track-row-id="${escapeAttr(track.id)}"><div class="track-order-controls"><span class="track-drag-handle" draggable="${reorderMode && isOnShelf}" tabindex="${reorderMode && isOnShelf ? '0' : '-1'}" role="button" aria-roledescription="drag handle" aria-label="Drag ${escapeAttr(track.name)} to reorder">⠿</span></div><span class="track-num">${String(index + 1).padStart(2, '0')}${reorderMode ? `<small class="track-num-original" title="Original track number">${String(track.originalNumber ?? track.number).padStart(2, '0')}</small>` : ''}</span><span class="track-name" title="${escapeAttr(track.name)}">${escapeHTML(track.name)}</span><a class="track-play-link" href="${escapeAttr(playback.url)}" target="${externalTarget}" aria-label="Open ${escapeAttr(track.name)} in ${playback.service}" title="Open in ${playback.service}">▶</a><div class="rating-entry"><input class="rating-number" data-rating-input="${escapeAttr(track.id)}" type="number" min="1" max="10" step="1" inputmode="decimal" placeholder="1–10" value="${track.rating ?? ''}" aria-label="Score ${escapeAttr(track.name)} from 1 to 10, up to two decimal places; arrows change by 1"${rateAttrs}></div></div>`; }).join('')}</div>` : '<div class="no-tracks">No track list was returned for this record.</div>'}
     <div class="detail-actions"><span>${isOnShelf ? 'AVERAGE USES TRACKS YOU’VE RATED' : 'ADD TO SHELF TO RATE TRACKS'}</span><button class="remove-button${isOnShelf ? '' : ' add-record-button'}" data-shelf-toggle="${shelfRecordId}">${isOnShelf ? 'Remove from shelf' : 'Add to shelf'}</button></div>`;
@@ -3583,6 +3664,14 @@ $('#artist-discography').addEventListener('click', event => {
 });
 $('#shelf-rows').addEventListener('click', event => {
   if (suppressShelfClick) { event.preventDefault(); event.stopPropagation(); return; }
+  const coverAccentButton = event.target.closest('[data-use-cover-accent]');
+  if (coverAccentButton) {
+    event.preventDefault();
+    event.stopPropagation();
+    const image = coverAccentButton.closest('.album-art-wrap')?.querySelector('.album-art');
+    selectCoverAccent(image, coverAccentButton);
+    return;
+  }
   const editFilter = event.target.closest('[data-edit-shelf-filter]');
   if (editFilter) { openShelfRowFilter(editFilter.dataset.editShelfFilter); return; }
   const removeRow = event.target.closest('[data-remove-shelf-row]');
@@ -3596,6 +3685,11 @@ $('#shelf-rows').addEventListener('click', event => {
     const artist = savedArtists.find(item => String(item.artistId) === savedArtist.dataset.savedArtistId);
     if (artist) openArtist(artist);
   }
+});
+document.addEventListener('pointerover', event => {
+  const image = event.target.closest('img.album-art, img.result-art, img.detail-art');
+  if (!image || image.contains(event.relatedTarget)) return;
+  void previewCoverAccent(image);
 });
 $('#shelf-row-filter-close').addEventListener('click', () => $('#shelf-row-filter-dialog').close());
 $('#shelf-row-filter-clear').addEventListener('click', () => {
@@ -4065,6 +4159,7 @@ $('#recent-accent-swatches').addEventListener('click', event => {
   if (swatch) applyAccentColor(swatch.dataset.recentAccentColor);
 });
 $('#accent-color-reset').addEventListener('click', () => applyAccentColor(DEFAULT_ACCENT_COLOR));
+$('#cover-accent-clear').addEventListener('click', clearCoverAccent);
 $('#border-thickness').addEventListener('input', event => applyBorderThickness(event.target.value));
 $('#font-size').addEventListener('input', event => applyFontSize(event.target.value));
 $('#reduce-motion').addEventListener('change', event => applyReduceMotion(event.target.checked));
@@ -4114,6 +4209,8 @@ $('#new-song-matchup').addEventListener('click', chooseSongMatchup);
 $('#settings-account-slot').append($('#auth-signed-in'));
 applyTheme(document.documentElement.dataset.theme || 'dark', false);
 applyAccentColor(accentColor, false);
+if (coverAccent) applyAccentColor(coverAccent.color, false);
+$('#cover-accent-clear').disabled = !coverAccent;
 renderRecentAccentColors();
 applyBorderThickness(borderThickness, false);
 applyFontSize(fontSizePercent, false);

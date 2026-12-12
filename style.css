@@ -129,6 +129,13 @@ html:is([data-theme="dark"],[data-theme="medium"],[data-theme="black"]) .filter-
 .artist-page-actions{display:flex;align-items:center;gap:8px;margin-top:10px}
 .artist-page-save{margin-top:0}
 
+.album-art-wrap .cover-accent-select{position:absolute;left:8px;top:8px;z-index:1;padding:5px 7px;border:1px solid #ffffff8c;border-radius:3px;background:#171a16d9;color:#fff;font:0.5rem var(--mono);letter-spacing:.02em;opacity:0;transform:translateY(-3px);transition:opacity .15s,transform .15s;cursor:pointer}
+.album-art-wrap:hover .cover-accent-select,.album-art-wrap:focus-within .cover-accent-select,.cover-accent-select[aria-pressed="true"]{opacity:1;transform:translateY(0)}
+.cover-accent-select[aria-pressed="true"]{background:var(--green-dark);border-color:var(--green)}
+.cover-accent-select:focus-visible{opacity:1;outline:2px solid #fff;outline-offset:2px}
+.cover-accent-clear{margin-top:8px}
+.cover-accent-clear:disabled{opacity:.55;cursor:default}
+
 
 .saved-artist-card{display:flex;align-items:center;gap:12px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);text-align:left;cursor:pointer}
 .saved-artist-card:hover,.saved-artist-card:focus-visible{border-color:var(--green);outline:0;background:#e8ebe2}
@@ -734,11 +741,10 @@ html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#2
 .recently-rated-heading h2{margin:5px 0 0;font:500 1.375rem var(--serif)}
 .recently-rated-heading p{margin:5px 0 0;color:var(--muted);font-size:0.625rem}
 .recently-rated-username{flex:none;color:var(--green);font:0.625rem var(--mono)}
-.recently-rated-viewport{min-width:0;overflow:hidden}
-.recently-rated-track{display:flex;width:max-content;animation:recent-releases-scroll 64s linear infinite}
-.recently-rated-viewport:hover .recently-rated-track,.recently-rated-viewport:focus-within .recently-rated-track{animation-play-state:paused}
+.recently-rated-viewport{min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:var(--green) var(--surface-hover);touch-action:pan-x}
+.recently-rated-track{display:flex;width:max-content;animation:none}
 .recently-rated-group{display:flex;flex:none;gap:12px;padding-right:14px}
-.recently-rated-group[aria-hidden="true"]{pointer-events:none}
+.recently-rated-group[aria-hidden="true"]{display:none;pointer-events:none}
 .recent-release-card{display:flex;flex:0 0 286px;min-width:0;align-items:center;gap:12px;padding:9px;border:1px solid var(--line);border-radius:5px;background:var(--white);color:var(--ink);text-align:left;cursor:pointer}
 .recent-release-card:hover,.recent-release-card:focus-visible{border-color:var(--green);outline:0;box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 20%,transparent)}
 .recent-release-card>img,.recent-release-fallback{width:74px;height:74px;flex:none;object-fit:cover;border-radius:3px;background:var(--surface-art,#e5e2d8)}

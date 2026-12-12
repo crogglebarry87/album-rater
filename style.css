@@ -269,6 +269,7 @@ html[data-theme="light"] .settings-toggle:hover,html[data-theme="light"] .settin
 .dynamic-cover-accent-swatch{display:grid;place-items:center;background:conic-gradient(var(--green) 0 25%,color-mix(in srgb,var(--green) 38%,var(--paper)) 25% 50%,var(--green-dark) 50% 75%,color-mix(in srgb,var(--green) 68%,var(--paper)) 75%);color:#fff}
 .dynamic-cover-accent-swatch span{font:700 1.125rem var(--sans);text-shadow:0 1px 3px #111}
 .dynamic-cover-accent-swatch[aria-pressed="true"]{outline:2px solid var(--green);outline-offset:3px}
+.dynamic-cover-accent-swatch:hover:not([aria-pressed="true"]){outline:0;transform:scale(1.08)}
 .cover-accent-picker-swatch{display:grid;place-items:center;background:var(--cover-accent-color);color:#fff}
 .cover-accent-picker-swatch svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px #111)}
 .cover-accent-picker-swatch[aria-pressed="true"]{outline:2px solid var(--green);outline-offset:3px}

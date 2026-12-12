@@ -164,7 +164,6 @@ let recentlyRatedItems = [];
 let recentlyRatedLoopWidth = 0;
 let recentlyRatedFrame = 0;
 let recentlyRatedFrameTime = 0;
-let recentlyRatedScrollAdjusting = false;
 let recentlyRatedManualScroll = false;
 let recentlyRatedDrag = null;
 let recentlyRatedIgnoreClick = false;
@@ -2558,7 +2557,7 @@ function updateRecentlyRatedScroll() {
   const nextGroup = group.nextElementSibling;
   const nextFirstCard = nextGroup?.querySelector('.recent-release-card');
   if (!nextFirstCard) return;
-  const loopWidth = nextFirstCard.offsetLeft - firstCard.offsetLeft;
+  const loopWidth = nextFirstCard.getBoundingClientRect().left - firstCard.getBoundingClientRect().left;
   if (!loopWidth) return;
   const requiredGroups = 2 + Math.ceil(viewport.clientWidth / loopWidth);
   while (track.children.length < requiredGroups) {
@@ -2570,25 +2569,19 @@ function updateRecentlyRatedScroll() {
   }
   if (Math.abs(recentlyRatedLoopWidth - loopWidth) > 1) {
     recentlyRatedLoopWidth = loopWidth;
-    recentlyRatedScrollAdjusting = true;
     viewport.scrollLeft = loopWidth;
-    requestAnimationFrame(() => { recentlyRatedScrollAdjusting = false; });
   }
   if (!recentlyRatedFrame) recentlyRatedFrame = requestAnimationFrame(animateRecentlyRatedScroll);
 }
 
 function normalizeRecentlyRatedScroll() {
-  if (recentlyRatedScrollAdjusting || !recentlyRatedLoopWidth) return;
+  if (!recentlyRatedLoopWidth) return;
   const viewport = $('#recently-rated-viewport');
   const left = viewport.scrollLeft;
   const width = recentlyRatedLoopWidth;
   if (left < width || left >= width * 2) {
-    recentlyRatedScrollAdjusting = true;
-    let wrappedLeft = left;
-    while (wrappedLeft < width) wrappedLeft += width;
-    while (wrappedLeft >= width * 2) wrappedLeft -= width;
+    const wrappedLeft = width + (((left - width) % width) + width) % width;
     viewport.scrollLeft = wrappedLeft;
-    requestAnimationFrame(() => { recentlyRatedScrollAdjusting = false; });
   }
 }
 

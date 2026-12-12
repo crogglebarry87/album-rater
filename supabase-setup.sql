@@ -268,7 +268,7 @@ as $$
     left join public.side_a_profiles as profiles on profiles.user_id = releases.user_id
   )
   select coalesce(jsonb_agg(jsonb_build_object(
-    'rating_key', md5(user_id::text || ':' || release_id || ':' || extract(epoch from last_rated_at)::text),
+    'rating_key', md5(user_id::text || ':' || release_id),
     'release_id', release_id,
     'title', title,
     'artist', artist,
@@ -372,7 +372,7 @@ as $$
     from qualifying_releases as qualifying
     join public.side_a_profiles as profiles on profiles.user_id = qualifying.user_id
     where (auth.uid() is null or qualifying.user_id <> auth.uid())
-      and md5(qualifying.user_id::text || ':' || qualifying.release_id || ':' || extract(epoch from qualifying.last_rated_at)::text) = requested_rating_key
+      and md5(qualifying.user_id::text || ':' || qualifying.release_id) = requested_rating_key
   ),
   contributor_details as (
     select contributors.*,

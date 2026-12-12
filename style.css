@@ -131,6 +131,7 @@ html:is([data-theme="dark"],[data-theme="medium"],[data-theme="black"]) .filter-
 
 .album-art-wrap .cover-accent-select{position:absolute;left:8px;top:8px;z-index:1;padding:5px 7px;border:1px solid #ffffff8c;border-radius:3px;background:#171a16d9;color:#fff;font:0.5rem var(--mono);letter-spacing:.02em;opacity:0;transform:translateY(-3px);transition:opacity .15s,transform .15s;cursor:pointer}
 .album-art-wrap:hover .cover-accent-select,.album-art-wrap:focus-within .cover-accent-select{opacity:1;transform:translateY(0)}
+.cover-accent-select[hidden]{display:none}
 .cover-accent-select[aria-pressed="true"]{background:var(--green-dark);border-color:var(--green)}
 .cover-accent-select:focus-visible{opacity:1;outline:2px solid #fff;outline-offset:2px}
 .cover-accent-clear{margin-top:8px}

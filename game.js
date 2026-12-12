@@ -151,6 +151,13 @@ let searchSongMatches = [];
 let popularAlbums = [];
 let popularArtists = [];
 let recentlyRatedItems = [];
+let recentlyRatedLoopWidth = 0;
+let recentlyRatedFrame = 0;
+let recentlyRatedFrameTime = 0;
+let recentlyRatedScrollAdjusting = false;
+let recentlyRatedManualScroll = false;
+let recentlyRatedDrag = null;
+let recentlyRatedIgnoreClick = false;
 let recentlyRatedRequestId = 0;
 let recentlyRatedLoaded = false;
 let recentlyRatedStatus = '';
@@ -2514,9 +2521,7 @@ function updateRecentlyRatedScroll() {
   if (!group) return;
   const groupWidth = group.scrollWidth;
   if (!groupWidth) return;
-  const loopGroups = 1;
-  const distance = groupWidth * loopGroups;
-  const requiredGroups = loopGroups + 1 + Math.ceil(viewport.clientWidth / groupWidth);
+  const requiredGroups = 2 + Math.ceil(viewport.clientWidth / groupWidth);
   while (track.children.length < requiredGroups) {
     const duplicate = group.cloneNode(true);
     duplicate.setAttribute('aria-hidden', 'true');
@@ -2524,8 +2529,37 @@ function updateRecentlyRatedScroll() {
     duplicate.querySelectorAll('button').forEach(button => { button.tabIndex = -1; });
     track.append(duplicate);
   }
-  track.style.setProperty('--recent-scroll-distance', `${-distance}px`);
-  track.style.animationDuration = `${Math.max(30, distance / 28)}s`;
+  if (Math.abs(recentlyRatedLoopWidth - groupWidth) > 1) {
+    recentlyRatedLoopWidth = groupWidth;
+    recentlyRatedScrollAdjusting = true;
+    viewport.scrollLeft = groupWidth;
+    requestAnimationFrame(() => { recentlyRatedScrollAdjusting = false; });
+  }
+  if (!recentlyRatedFrame) recentlyRatedFrame = requestAnimationFrame(animateRecentlyRatedScroll);
+}
+
+function normalizeRecentlyRatedScroll() {
+  if (recentlyRatedScrollAdjusting || !recentlyRatedLoopWidth) return;
+  const viewport = $('#recently-rated-viewport');
+  const left = viewport.scrollLeft;
+  const width = recentlyRatedLoopWidth;
+  if (left < width * .5 || left >= width * 1.5) {
+    recentlyRatedScrollAdjusting = true;
+    viewport.scrollLeft = left < width * .5 ? left + width : left - width;
+    requestAnimationFrame(() => { recentlyRatedScrollAdjusting = false; });
+  }
+}
+
+function animateRecentlyRatedScroll(timestamp) {
+  const viewport = $('#recently-rated-viewport');
+  if (!recentlyRatedFrameTime) recentlyRatedFrameTime = timestamp;
+  const elapsed = Math.min(50, timestamp - recentlyRatedFrameTime);
+  recentlyRatedFrameTime = timestamp;
+  if (recentlyRatedItems.length && !reduceMotion && !recentlyRatedManualScroll && !viewport.closest('[hidden]')) {
+    viewport.scrollLeft += elapsed * .028;
+    normalizeRecentlyRatedScroll();
+  }
+  recentlyRatedFrame = requestAnimationFrame(animateRecentlyRatedScroll);
 }
 
 function renderRecentlyRated() {
@@ -2539,11 +2573,14 @@ function renderRecentlyRated() {
     : recentlyRatedLoaded ? '' : 'Loading community releases…');
   if (!recentlyRatedItems.length) {
     track.replaceChildren();
+    recentlyRatedLoopWidth = 0;
+    $('#recently-rated-viewport').scrollLeft = 0;
     return;
   }
   const group = document.createElement('div');
   group.className = 'recently-rated-group';
   group.innerHTML = recentlyRatedItems.map(recentlyRatedMarkup).join('');
+  recentlyRatedLoopWidth = 0;
   track.replaceChildren(group);
   for (let index = 1; index < 3; index++) {
     const duplicate = group.cloneNode(true);
@@ -3656,10 +3693,40 @@ $('#discover-page').addEventListener('click', event => {
   }
 });
 $('#recently-rated-viewport').addEventListener('click', event => {
+  if (recentlyRatedIgnoreClick) { recentlyRatedIgnoreClick = false; return; }
   const button = event.target.closest('[data-open-recent-release]');
   const release = recentlyRatedItems[Number(button?.dataset.openRecentRelease)];
   if (release) void openRecentlyRatedDetail(release);
 });
+$('#recently-rated-viewport').addEventListener('scroll', normalizeRecentlyRatedScroll, {passive: true});
+$('#recently-rated-viewport').addEventListener('wheel', event => {
+  if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+    event.preventDefault();
+    event.currentTarget.scrollLeft += event.deltaY;
+    normalizeRecentlyRatedScroll();
+  }
+}, {passive: false});
+$('#recently-rated-viewport').addEventListener('pointerdown', event => {
+  if (event.pointerType !== 'mouse' || event.button !== 0) return;
+  recentlyRatedDrag = {startX: event.clientX, startLeft: event.currentTarget.scrollLeft, moved: false};
+});
+window.addEventListener('pointermove', event => {
+  if (!recentlyRatedDrag) return;
+  const dx = event.clientX - recentlyRatedDrag.startX;
+  if (!recentlyRatedDrag.moved && Math.abs(dx) < 5) return;
+  recentlyRatedDrag.moved = true;
+  recentlyRatedManualScroll = true;
+  recentlyRatedIgnoreClick = true;
+  $('#recently-rated-viewport').scrollLeft = recentlyRatedDrag.startLeft - dx;
+  normalizeRecentlyRatedScroll();
+  event.preventDefault();
+});
+window.addEventListener('pointerup', () => {
+  recentlyRatedDrag = null;
+  recentlyRatedManualScroll = false;
+  window.setTimeout(() => { recentlyRatedIgnoreClick = false; }, 0);
+});
+window.addEventListener('pointercancel', () => { recentlyRatedDrag = null; recentlyRatedManualScroll = false; });
 $('#recently-rated-dialog-close').addEventListener('click', () => $('#recently-rated-dialog').close());
 $('#recently-rated-dialog-done').addEventListener('click', () => $('#recently-rated-dialog').close());
 $('#recently-rated-dialog').addEventListener('click', event => {

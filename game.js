@@ -76,6 +76,14 @@ function loadBooleanSetting(key, fallback) {
     return saved == null ? fallback : saved === 'true';
   } catch { return fallback; }
 }
+
+function syncOpenDialogScrollLock() {
+  document.documentElement.classList.toggle('has-open-dialog', Boolean(document.querySelector('dialog[open]')));
+}
+
+const dialogScrollLockObserver = new MutationObserver(syncOpenDialogScrollLock);
+dialogScrollLockObserver.observe(document.body, {subtree: true, attributes: true, attributeFilter: ['open']});
+syncOpenDialogScrollLock();
 const DELETE_ACCOUNT_CONFIRMATION = 'i want to delete my account';
 const COLLECTION_TABLE = 'side_a_collections';
 const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;

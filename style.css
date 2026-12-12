@@ -823,3 +823,5 @@ html .appearance-option[data-theme-mode="black"]{background:#000;border-color:#2
 .discover-type-select{max-width:160px;padding:5px 7px;border:1px solid var(--line);border-radius:4px;background:var(--white);color:var(--ink);font:0.625rem var(--sans);cursor:pointer}
 html[data-theme] .discover-type-select{background:var(--surface-input);border-color:var(--line);color:var(--ink)}
 @media(max-width:720px){.discover-results{grid-template-columns:1fr}}
+
+html.has-open-dialog,html.has-open-dialog body{overflow:hidden;overscroll-behavior:none}
